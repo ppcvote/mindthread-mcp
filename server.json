@@ -43,7 +43,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Bearer followed by a MindThread API key. Leave it out if your client signs in with OAuth (Claude, ChatGPT).",
+          "description": "Bearer followed by a MindThread API key. Leave it out if your client signs in with OAuth (Claude, ChatGPT, or a Meta Muse custom connector, which is read only by default).",
           "isRequired": false,
           "isSecret": true,
           "value": "Bearer {api_key}",
