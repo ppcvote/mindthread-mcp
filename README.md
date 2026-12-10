@@ -76,6 +76,10 @@ Edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
 On Windows, if Claude cannot find `npx`, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "mindthread-mcp"]`.
 Without editing files: **Settings → Connectors → Add custom connector**, URL `https://mindthread.tw/api/mcp`, then sign in with your MindThread account (on Claude plans that offer custom connectors).
 
+### Meta Muse
+
+MindThread works as a Muse custom connector over OAuth, read only by default. In a Muse chat, ask it to create a custom connector for `https://mindthread.tw/api/mcp`, enter `MindThread` as the name and `{MUSE_CLIENT_ID}` as the client ID, then sign in on the MindThread consent page. Writing (drafts, scheduling, publishing) needs a separate tick there. Steps: [mindthread.tw/developers#muse](https://mindthread.tw/developers#muse).
+
 ### Cursor
 
 `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
@@ -182,7 +186,7 @@ The set any client sees before signing in, generated from the live server with `
 ## Safety and control
 
 - **Permissions per key.** Each permission (read, write drafts, schedule, publish now, send replies, turn cloud patrol on, connect accounts, loosen guardrails, webhooks) is `allow`, `ask` or `deny`, set in Settings → API keys. `ask` means the agent receives `approval_required` with a link for you; the action runs only after you confirm on mindthread.tw.
-- **Things only you do on the website.** Undoing a guardrail change is always yours. Turning cloud patrol on is never granted to an OAuth connection (Claude, ChatGPT), and an API key needs that permission set explicitly.
+- **Things only you do on the website.** Undoing a guardrail change is always yours. Turning cloud patrol on is never granted to an OAuth connection (Claude, ChatGPT, Muse), and an API key needs that permission set explicitly.
 - **Content rules run in code.** `enforce: "block"` makes the server refuse a post that breaks the rules, whatever the model wrote.
 - **Kill switch.** `disable_this_key` permanently disables the key in use. You can also revoke keys and connections in Settings.
 - **Official API only.** Posting and replies go through Meta's official Threads API. MindThread never asks for your Threads password.
@@ -223,6 +227,7 @@ MindThread 是給 AI agent 用的 Threads 排程器。接上之後，Claude、Cu
    claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_你的金鑰"
    ```
    Claude Desktop、Cursor、VS Code 的設定見上方 [Client setup](#client-setup)。
+   用 Meta 的 Muse：在 Muse 對話裡請它建一個自訂連接器，連 `https://mindthread.tw/api/mcp`，名稱填 `MindThread`，用戶端編號填 `{MUSE_CLIENT_ID}`，再到 MindThread 授權頁登入。走 OAuth，預設只讀，寫入要在授權頁另外勾。步驟見 [mindthread.tw/developers#muse](https://mindthread.tw/developers#muse)。
 3. 對 AI 說：「列出我的 MindThread 帳號，幫我寫一篇介紹我為什麼創業的短文，給我看過之後，排在明天早上 9 點發。」
 
 你保有控制權：每把金鑰的每項權限都能設成「允許」「先問我」「拒絕」。設成「先問我」時，AI 會拿到一個確認連結交給你，你在 mindthread.tw 按下確認才會發出。字數、禁用詞、只能用你列的數字這些內容規則，由伺服器以程式檢查，可以設成直接擋下。
