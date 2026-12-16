@@ -89,7 +89,8 @@ test("forwards initialize, tools/list and tools/call with the key; notifications
     assert.equal(m.calls[0].headers["mcp-protocol-version"], undefined);
     for (const c of m.calls.slice(1)) assert.equal(c.headers["mcp-protocol-version"], "2025-06-18");
     assert.ok(!r.stdout.includes(FAKE_KEY) && !r.stderr.includes(FAKE_KEY), "the full key must never be printed");
-    assert.match(r.stderr, /mt_test_…abcd/);
+    assert.match(r.stderr, /key: mt_test_ type, 35 characters/);
+    assert.ok(!r.stderr.includes("abcd") && !r.stderr.includes("FAKE"), "no character after the prefix is printed");
   } finally { await m.close(); }
 });
 
@@ -135,17 +136,85 @@ test("SSE answers are unwrapped into plain JSON lines", async () => {
 });
 
 test("network failure and non-JSON answers become JSON-RPC errors for the waiting request", async () => {
-  const dead = await runBridge({ MINDTHREAD_MCP_URL: "http://127.0.0.1:9/api/mcp" }, [{ jsonrpc: "2.0", id: 11, method: "tools/list" }, { jsonrpc: "2.0", method: "notifications/initialized" }]);
+  const dead = await runBridge({ MINDTHREAD_MCP_URL: "http://127.0.0.1:9/private-path/api/mcp" }, [{ jsonrpc: "2.0", id: 11, method: "tools/list" }, { jsonrpc: "2.0", method: "notifications/initialized" }]);
   assert.equal(dead.messages.length, 1, "a notification never gets an answer, even an error");
   assert.equal(dead.messages[0].id, 11);
   assert.equal(dead.messages[0].error.code, -32603);
-  assert.match(dead.messages[0].error.message, /Cannot reach MindThread/);
+  assert.match(dead.messages[0].error.message, /^Cannot reach MindThread at 127\.0\.0\.1: /);
+  assert.ok(!dead.stdout.includes("private-path") && !dead.stdout.includes(":9/"), "the client gets the host name only, not the endpoint URL");
 
-  const m = await mockServer(() => ({ status: 502, type: "text/html", body: "<html>Bad gateway</html>" }));
+  const m = await mockServer(() => ({ status: 502, type: "text/html", body: "<html>Bad gateway at proxy-internal-7</html>" }));
   try {
     const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [{ jsonrpc: "2.0", id: 12, method: "tools/list" }]);
     assert.equal(r.messages[0].error.code, -32603);
-    assert.equal(r.messages[0].error.data.status, 502);
+    assert.deepEqual(r.messages[0].error.data, { status: 502 }, "only the status, not the body");
+    assert.ok(!r.stdout.includes("proxy-internal-7") && !r.stderr.includes("proxy-internal-7"), "the body of a non-JSON answer is not passed on");
+  } finally { await m.close(); }
+});
+
+test("every request gets an answer with its id when the server sends JSON that is not JSON-RPC, or SSE without a message", async () => {
+  const m = await mockServer((msg) => (msg.id === 21
+    ? { status: 500, body: { error: "boom" } }
+    : msg.id === 22 ? { type: "text/event-stream", body: ": keep-alive\n\n" }
+    : { body: [{ hello: "not json-rpc" }, { jsonrpc: "2.0", id: msg[0].id, result: {} }] }));
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [
+      { jsonrpc: "2.0", id: 21, method: "tools/list" },
+      { jsonrpc: "2.0", id: 22, method: "tools/list" },
+      [{ jsonrpc: "2.0", id: 23, method: "ping" }, { jsonrpc: "2.0", id: 24, method: "ping" }],
+    ]);
+    assert.ok(!r.stdout.includes("boom") && !r.stdout.includes("not json-rpc"), "objects that are not JSON-RPC never reach stdout");
+    const single = Object.fromEntries(r.messages.filter((x) => !Array.isArray(x)).map((x) => [x.id, x]));
+    for (const [id, status] of [[21, 500], [22, 200]]) {
+      assert.equal(single[id].error.code, -32603);
+      assert.match(single[id].error.message, new RegExp(`HTTP ${status} without a JSON-RPC answer for this request`));
+    }
+    const batch = r.messages.find(Array.isArray);
+    assert.deepEqual(batch.map((x) => x.id).sort(), [23, 24]);
+    assert.deepEqual(batch.find((x) => x.id === 23).result, {});
+    assert.equal(batch.find((x) => x.id === 24).error.code, -32603, "the batch member the server skipped gets an error inside the same array");
+  } finally { await m.close(); }
+});
+
+test("an answer cut off mid-body is reported as cut off, not as an empty body", async () => {
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "500" }); res.write('{"jsonrpc":"2.0","id":31,'); setTimeout(() => res.destroy(), 20); });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: `http://127.0.0.1:${server.address().port}/api/mcp` }, [{ jsonrpc: "2.0", id: 31, method: "tools/list" }]);
+    assert.equal(r.messages[0].id, 31);
+    assert.match(r.messages[0].error.message, /answer was cut off: the connection closed before the end/);
+  } finally { await new Promise((r) => server.close(r)); }
+});
+
+test("empty batch, null and other non-objects get -32600 Invalid Request and are not sent", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, ["[]", "null", "{}", "[1, null]", "7"]);
+    assert.equal(m.calls.length, 0);
+    assert.equal(r.messages.length, 5);
+    const [empty, nul, obj, arr, num] = r.messages;
+    for (const e of [empty, nul, obj, num]) {
+      assert.ok(!Array.isArray(e), "an empty batch or a single invalid value gets one error object, not an array");
+      assert.equal(e.id, null);
+      assert.equal(e.error.code, -32600);
+    }
+    assert.match(empty.error.message, /empty batch/);
+    assert.ok(Array.isArray(arr) && arr.length === 2, "a batch of invalid members gets one error per member");
+    for (const e of arr) assert.deepEqual([e.id, e.error.code], [null, -32600]);
+  } finally { await m.close(); }
+});
+
+test("a key with spaces or non-ASCII characters gets a key-format error instead of 'cannot reach'", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url, MINDTHREAD_API_KEY: "mt_live_你的金鑰" }, [INIT]);
+    assert.equal(m.calls.length, 0);
+    assert.equal(r.messages[0].id, 1);
+    assert.match(r.messages[0].error.message, /MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII/);
+    assert.ok(!r.stderr.includes("你的金鑰"), "the key itself is not printed");
   } finally { await m.close(); }
 });
 
@@ -186,9 +255,12 @@ async function stepBridge(env, lines) {
   });
   child.stderr.on("data", (d) => (err += d));
   for (const l of lines) {
+    // a number is a pause in milliseconds
+    if (typeof l === "number") { await new Promise((r) => setTimeout(r, l)); continue; }
     const before = got.length;
     child.stdin.write(JSON.stringify(l) + "\n");
-    if (l.id !== undefined) while (got.length === before) await new Promise((r) => waiters.push(r));
+    const expectsAnswer = Array.isArray(l) ? l.some((x) => x.id !== undefined) : l.id !== undefined;
+    if (expectsAnswer) while (got.length === before) await new Promise((r) => waiters.push(r));
   }
   child.stdin.end();
   await new Promise((r) => child.on("close", r));
@@ -232,4 +304,66 @@ test("after a daily 429, tool calls are answered locally until reset_at; exempt 
     }
     assert.match(r.stderr, /Daily API limit reached \(50\/50\)\. Holding tool calls until .* Asia\/Taipei, when the quota resets/);
   } finally { await m.close(); }
+});
+
+/** Mock that answers list_events with a daily 429 resetting at `reset` */
+async function limitedServer(reset, retryAfter) {
+  const limited = { code: "rate_limit_exceeded", message: "Daily API limit reached.", window: "daily", limit: 50, used: 50, reset_at: reset, retry_after_seconds: retryAfter };
+  const one = (x) => (x.method === "tools/call" && x.params.name === "list_events"
+    ? { jsonrpc: "2.0", id: x.id, result: { isError: true, content: [{ type: "text", text: JSON.stringify({ error: limited }) }], structuredContent: { error: limited } } }
+    : null);
+  return mockServer((msg) => (Array.isArray(msg)
+    ? { body: msg.filter((x) => x.id !== undefined).map((x) => one(x) ?? { jsonrpc: "2.0", id: x.id, result: { content: [{ type: "text", text: "{\"ok\":true}" }] } }) }
+    : msg && one(msg) ? { body: one(msg) } : null));
+}
+const tcall = (id, name) => ({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } });
+
+test("the daily hold covers tool calls inside a batch; the batch still gets one array with every id", async () => {
+  const reset = new Date(Date.now() + 3600_000).toISOString();
+  const m = await limitedServer(reset, 3600);
+  try {
+    const r = await stepBridge({ MINDTHREAD_MCP_URL: m.url, MINDTHREAD_API_KEY: FAKE_KEY }, [
+      INIT, tcall(2, "list_events"),
+      [tcall(3, "list_events"), tcall(4, "get_approval"), { jsonrpc: "2.0", method: "notifications/progress", params: {} }],
+      [tcall(5, "get_me"), tcall(6, "list_events")],
+    ]);
+    const sent = m.calls.map((c) => (Array.isArray(c.body) ? c.body.map((x) => x.params?.name ?? x.method) : c.body?.params?.name ?? c.body?.method));
+    assert.deepEqual(sent, ["initialize", "list_events", ["get_approval", "notifications/progress"]], "held batch members never reached MindThread; a batch of only held calls sent nothing");
+    const [, , mixed, allHeld] = r.messages;
+    assert.ok(Array.isArray(mixed) && Array.isArray(allHeld), "each batch is answered with one array");
+    const mixedById = Object.fromEntries(mixed.map((x) => [x.id, x]));
+    assert.deepEqual(Object.keys(mixedById).sort(), ["3", "4"]);
+    assert.equal(mixedById[3].result.structuredContent.error.held_locally, true);
+    assert.equal(mixedById[4].result.content[0].text, "{\"ok\":true}", "an exempt tool in the same batch still went through");
+    assert.deepEqual(allHeld.map((x) => [x.id, x.result.structuredContent.error.held_locally]), [[5, true], [6, true]]);
+  } finally { await m.close(); }
+});
+
+test("the hold ends at reset_at: the next tool call goes to MindThread again", async () => {
+  const reset = new Date(Date.now() + 1000).toISOString();
+  const m = await limitedServer(reset, 1);
+  try {
+    const r = await stepBridge({ MINDTHREAD_MCP_URL: m.url, MINDTHREAD_API_KEY: FAKE_KEY }, [
+      INIT, tcall(2, "list_events"), tcall(3, "get_me"), 1600, tcall(4, "get_me"),
+    ]);
+    const sent = m.calls.map((c) => c.body?.params?.name ?? c.body?.method);
+    assert.deepEqual(sent, ["initialize", "list_events", "get_me"], "id 3 was held, id 4 after reset_at was sent");
+    const byId = Object.fromEntries(r.messages.map((x) => [x.id, x]));
+    assert.equal(byId[3].result.structuredContent.error.held_locally, true);
+    assert.equal(byId[4].result.content[0].text, "{\"ok\":true}");
+  } finally { await m.close(); }
+});
+
+// ── the startup line shows which kind of key is set and its length, never any character of the key ──
+test("the startup line never prints a character of the key, whatever its length or prefix", async () => {
+  const cases = [
+    ["mt_live_wxyz", /key: mt_live_ type, 12 characters/, ["wxyz"]],
+    ["mt_oat_Q7" + "0".repeat(26) + "beef", /key: mt_oat_ type, 39 characters/, ["Q7", "beef"]],
+    ["sk-abc123xyz", /key: unknown type, 12 characters/, ["sk-", "abc", "xyz"]],
+  ];
+  for (const [key, shown, hidden] of cases) {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: "http://127.0.0.1:9/api/mcp", MINDTHREAD_API_KEY: key }, []);
+    assert.match(s.stderr, shown);
+    for (const part of hidden) assert.ok(!s.stderr.includes(part), `"${part}" of a ${key.length}-character key must not be printed`);
+  }
 });

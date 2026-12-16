@@ -42,7 +42,7 @@ There are two ways to connect, and both reach the same server:
 - **Remote (recommended)**: point the client at `https://mindthread.tw/api/mcp`. Nothing to install.
 - **Local stdio**: run this package with `npx -y mindthread-mcp`. Use it for clients that only start servers with a command. It forwards every message to the same endpoint, so the tools are always identical.
 
-> Version note: npm currently has 0.2.0, and this README describes 0.2.1, which is not published yet. The tools are the same on both because they come from the hosted server. The only difference: 0.2.0 does not hold tool calls locally after a daily rate limit (`held_locally`), so each further call still reaches MindThread and gets 429.
+> Version note: `npx -y mindthread-mcp` runs the version on npm, which is currently 0.2.0. This README describes the code in this repository (0.2.1 plus the changes listed under Unreleased in [CHANGELOG.md](CHANGELOG.md)), which is not published yet. The tools are the same on both because they come from the hosted server. What 0.2.0 does not have: holding tool calls locally after a daily rate limit (`held_locally`), so each further call still reaches MindThread and gets 429; and the Unreleased fixes (the startup log shows only the key type and length, a hold also covers batches, error messages name only the endpoint's host). To run this repository's code instead, see [Build and test from source](#build-and-test-from-source).
 
 ### Claude Code
 
@@ -134,6 +134,8 @@ Without a key, `initialize`, `tools/list`, `get_playbook` and `list_formulas` st
 
 The set any client sees before signing in, generated from the live server with `npm run tools-table`. The server is the source of truth: when it adds a tool, this package exposes it without an update.
 
+This table was last generated on 2026-10-26, before MindThread API 1.22.0, so `get_top_posts`, `save_brand_doc` and `get_brand_doc` (mentioned above) are not in it. Your client's `tools/list` always shows the server's current set.
+
 <!-- TOOLS:START -->
 | Tool | Title | Kind | What it does |
 |------|-------|------|--------------|
@@ -186,7 +188,7 @@ The set any client sees before signing in, generated from the live server with `
 - **Content rules run in code.** `enforce: "block"` makes the server refuse a post that breaks the rules, whatever the model wrote.
 - **Kill switch.** `disable_this_key` permanently disables the key in use. You can also revoke keys and connections in Settings.
 - **Official API only.** Posting and replies go through Meta's official Threads API. MindThread never asks for your Threads password.
-- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`. It is never printed (logs show `mt_live_…abcd`).
+- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`, or to the endpoint in `MINDTHREAD_MCP_URL` if you set one. It is never printed: logs show only its type and length (for example `key: mt_live_ type, N characters`). 0.2.0 on npm shows the first 8 and last 4 characters instead.
 
 ## Configuration
 
@@ -203,8 +205,24 @@ Requires Node.js 18.17 or newer. No runtime dependencies.
 - **"MindThread rejected the key"**: the key is wrong, revoked or disabled. Create a new one in Settings → API keys.
 - **`approval_required`**: working as intended. Open the link the agent shows you, confirm, and the post goes out.
 - **`insufficient_scope`**: that permission is set to `deny` for this key. The error's `fix` field names the setting to change.
-- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge holds tool calls until the reset (00:00 Asia/Taipei) and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through.
+- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge (0.2.1 and later) holds tool calls until the reset (00:00 Asia/Taipei), also inside a JSON-RPC batch, and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through.
+- **"MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII"**: the key was pasted with a space, a full-width character or a placeholder. Copy it again from Settings → API keys.
+- **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the full endpoint is in the first log line.
 - Logs go to stderr (Claude Desktop: Settings → Developer → Open Logs Folder). stdout carries only MCP messages.
+
+## Build and test from source
+
+```bash
+git clone https://github.com/ppcvote/mindthread-mcp
+cd mindthread-mcp
+npm ci          # dev dependencies only: TypeScript and Node types
+npm run build   # tsc, writes dist/
+npm test        # builds, then runs the offline tests against a local mock server
+```
+
+`npm test` sends nothing to mindthread.tw. Two scripts do call the live server: `npm run test:live` (read-only checks through the built bridge) and `npm run tools-table` (regenerates the Tools table from `tools/list`).
+
+To use your build in a client, replace `npx -y mindthread-mcp` with `node /path/to/mindthread-mcp/dist/index.js`, for example `"command": "node", "args": ["/path/to/mindthread-mcp/dist/index.js"]`.
 
 ## Also available
 

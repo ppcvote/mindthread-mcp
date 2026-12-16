@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The startup line on stderr shows only the key type and length (`key: mt_live_ type, N characters`) and no character of the key. It used to show the first 8 and last 4 characters, which is the whole key when it has 12 characters or fewer, and one secret character of an `mt_oat_` key.
+- The daily quota hold now also covers `tools/call` inside a JSON-RPC batch. Held members are answered locally, the rest of the batch is sent, and the client still gets one array with every id. A batch of only held calls sends nothing.
+- Error messages sent to the MCP client name only the endpoint's host, not the full `MINDTHREAD_MCP_URL`, and no longer include the first 300 characters of a non-JSON answer (`error.data` keeps the HTTP status).
+- Every request gets an answer with its id: when the server answers with JSON that is not JSON-RPC (a proxy's `{"error": …}`, for example) or with an SSE stream that has no message, the request gets a -32603 error instead of no answer, and the non-JSON-RPC object is no longer written to stdout.
+- An empty batch, `null`, `{}` or any other value that is not a JSON-RPC message gets -32600 Invalid Request, as the JSON-RPC 2.0 spec requires (one error with id `null` for an empty batch or a single invalid value, one per member inside a batch).
+- An answer cut off mid-body (connection closed or timeout while reading) is reported as cut off instead of as an empty body.
+- A key with spaces or characters that are not plain ASCII gets a message saying so, instead of "Cannot reach MindThread … Check the network".
+- `server.json` marks `MINDTHREAD_API_KEY` as not required, matching the README: `initialize`, `tools/list`, `get_playbook` and `list_formulas` work without it.
+- README: a Build and test from source section, a clearer note on what `npx` gets while npm is behind, a note that the Tools table predates `get_top_posts`, `save_brand_doc` and `get_brand_doc`, and that a key goes to `MINDTHREAD_MCP_URL` when you set it.
+
 ## 0.2.1 (2026-11-02)
 
 - After a daily `rate_limit_exceeded`, the bridge stops sending tool calls until `reset_at` (00:00 Asia/Taipei): each call before then would get 429 again and still be logged. It answers them itself with the same error object (`held_locally: true`, `retry_after_seconds` counting down) and prints one line to stderr. `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` use no daily quota and still go through; `tools/list` and `initialize` are never held.
