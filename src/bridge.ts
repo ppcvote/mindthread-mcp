@@ -33,11 +33,37 @@ export const NO_KEY_HINT =
 export const BAD_KEY_HINT =
   "MindThread rejected the key in MINDTHREAD_API_KEY (wrong, revoked or disabled). Create a new key at " + KEY_PAGE + ".";
 
+export const KEY_FORMAT_HINT =
+  "MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII, so it cannot be sent. Copy the key again from " + KEY_PAGE + " and paste it as is.";
+
 const isRequest = (m: unknown): m is Message =>
   !!m && typeof m === "object" && typeof (m as Message).method === "string" && (m as Message).id !== undefined && (m as Message).id !== null;
 
+const isObject = (m: unknown): m is Message => !!m && typeof m === "object" && !Array.isArray(m);
+
+/** What a client may send: a request or notification (string method), or a response to a server request (result or error) */
+const isValidInbound = (m: unknown): boolean => isObject(m) && (typeof m.method === "string" || "result" in m || "error" in m);
+
+/** A JSON-RPC message from the server: a response (id plus result or error), or a server request or notification */
+const isRpcFromServer = (m: unknown): m is Message =>
+  isObject(m) && m.jsonrpc === "2.0" && (typeof m.method === "string" || (m.id !== undefined && ("result" in m || "error" in m)));
+
+/** A printable ASCII token, which is what an HTTP header value can carry */
+export const isPrintableKey = (key: string): boolean => /^[\x21-\x7e]+$/.test(key);
+
 function rpcError(id: Id, code: number, message: string, data?: unknown): Message {
   return { jsonrpc: "2.0", id, error: data === undefined ? { code, message } : { code, message, data } };
+}
+
+/** JSON-RPC 2.0 Invalid Request; keeps the id only when it is a valid id */
+function invalidRequest(m: unknown, detail = "expected a JSON-RPC request, notification or response object"): Message {
+  const id = isObject(m) && (typeof m.id === "string" || typeof m.id === "number") ? m.id : null;
+  return rpcError(id, -32600, `Invalid Request: ${detail}`);
+}
+
+/** Only the host name of the endpoint, so a private path or query never reaches the MCP client */
+function endpointHost(url: string): string {
+  try { return new URL(url).hostname || "the configured endpoint"; } catch { return "the configured endpoint"; }
 }
 
 /** Pull the JSON payloads out of an SSE body (the hosted server answers JSON today; this keeps the bridge working if it starts streaming) */
@@ -121,55 +147,84 @@ export function createBridge(o: BridgeOptions) {
     return m;
   }
 
-  function emit(payload: unknown) {
-    const fix = (x: unknown) => (x && typeof x === "object" ? explain(x as Message) : x);
-    o.write(JSON.stringify(Array.isArray(payload) ? payload.map(fix) : fix(payload)));
-  }
-
-  async function forward(raw: unknown, requests: Message[]) {
-    const failAll = (code: number, message: string, data?: unknown) => {
-      if (!requests.length) { log(message); return; }
-      const errs = requests.map((r) => rpcError(r.id as Id, code, message, data));
-      o.write(JSON.stringify(Array.isArray(raw) ? errs : errs[0]));
+  /**
+   * POST one stdin line upstream and write the answer. `local` holds answers the bridge made itself for other
+   * members of the same batch (held tool calls, invalid members), so a batch still gets exactly one array back.
+   * Every request gets an answer with its id, whatever the server sends.
+   */
+  async function forward(raw: unknown, requests: Message[], local: Message[] = []) {
+    const batch = Array.isArray(raw);
+    const answers: Message[] = [...local];
+    const finish = () => {
+      if (!answers.length) return;
+      if (batch) o.write(JSON.stringify(answers));
+      else for (const a of answers) o.write(JSON.stringify(a));
     };
+    const failAll = (code: number, message: string, data?: unknown) => {
+      if (!requests.length) log(message);
+      for (const r of requests) answers.push(rpcError(r.id as Id, code, message, data));
+      finish();
+    };
+    if (o.apiKey && !isPrintableKey(o.apiKey)) { failAll(-32603, KEY_FORMAT_HINT); return; }
+    const host = endpointHost(o.url);
     let res: Response;
     try {
       res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs) });
     } catch (e) {
       const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
-      failAll(-32603, `Cannot reach MindThread at ${o.url}: ${reason}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      // The client sees the host name only; the full endpoint stays in the local stderr log
+      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host)}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
       return;
     }
     const sid = res.headers.get("mcp-session-id");
     if (sid) sessionId = sid;
-    const text = await res.text().catch(() => "");
+    let text: string;
+    try { text = await res.text(); } catch (e) {
+      const timedOut = e instanceof Error && e.name === "TimeoutError";
+      log(`reading the answer failed (HTTP ${res.status}): ${e instanceof Error ? e.name : String(e)}`);
+      failAll(-32603, `MindThread answered HTTP ${res.status} but the answer was cut off: ${timedOut ? `not complete within ${Math.round(timeoutMs / 1000)} s` : "the connection closed before the end"}`, { status: res.status });
+      return;
+    }
     if (!text.trim()) {
-      if (requests.length) failAll(-32603, `MindThread answered HTTP ${res.status} with an empty body`);
+      if (requests.length) failAll(-32603, `MindThread answered HTTP ${res.status} with an empty body`, { status: res.status });
+      else finish();
       return;
     }
     let payloads: unknown[];
     if ((res.headers.get("content-type") || "").includes("text/event-stream")) payloads = parseSse(text);
     else {
       try { payloads = [JSON.parse(text)]; } catch {
-        failAll(-32603, `MindThread answered HTTP ${res.status} that is not JSON-RPC`, { status: res.status, body: text.slice(0, 300) });
+        // The body (an HTML error page from a proxy, for example) is not passed on: only the status
+        log(`MindThread answered HTTP ${res.status} with ${text.length} bytes that are not JSON`);
+        failAll(-32603, `MindThread answered HTTP ${res.status} that is not JSON-RPC`, { status: res.status });
         return;
       }
     }
+    const answered = new Set<unknown>();
+    let dropped = 0;
     for (const p of payloads) {
-      // Remember the negotiated protocol version: the server expects it on every later request
-      const msgs = Array.isArray(p) ? p : [p];
-      for (const m of msgs as Message[]) {
+      for (const m of Array.isArray(p) ? p : [p]) {
+        if (!isRpcFromServer(m)) { dropped++; continue; }
+        // A server notification or request (progress over SSE, for example) goes to the client as its own line
+        if (typeof m.method === "string") { o.write(JSON.stringify(m)); continue; }
         const h = dailyLimitHold(m);
         if (h && (!hold || h.untilMs > hold.untilMs)) {
           hold = h;
           log(`Daily API limit reached (${h.error.used ?? h.error.limit ?? "?"}/${h.error.limit ?? "?"}). Holding tool calls until ${taipeiTime(h.untilMs)}, when the quota resets; each call counts, polls included.`);
         }
-        const init = requests.find((r) => r.method === "initialize" && r.id === m?.id);
-        const v = (m?.result as { protocolVersion?: unknown } | undefined)?.protocolVersion;
+        // Remember the negotiated protocol version: the server expects it on every later request
+        const init = requests.find((r) => r.method === "initialize" && r.id === m.id);
+        const v = (m.result as { protocolVersion?: unknown } | undefined)?.protocolVersion;
         if (init && typeof v === "string") protocolVersion = v;
+        answered.add(m.id);
+        answers.push(explain(m));
       }
-      emit(p);
     }
+    if (dropped) log(`dropped ${dropped} message(s) in an HTTP ${res.status} answer that are not JSON-RPC`);
+    for (const r of requests) {
+      if (!answered.has(r.id)) answers.push(rpcError(r.id as Id, -32603, `MindThread answered HTTP ${res.status} without a JSON-RPC answer for this request`, { status: res.status }));
+    }
+    finish();
   }
 
   function handleLine(line: string): Promise<void> {
@@ -180,23 +235,33 @@ export function createBridge(o: BridgeOptions) {
       o.write(JSON.stringify(rpcError(null, -32700, "Parse error: each line on stdin must be one JSON-RPC message")));
       return Promise.resolve();
     }
-    const items = Array.isArray(msg) ? msg : [msg];
-    // Only requests and notifications go upstream; the hosted server never sends requests to the client, so client responses have nowhere to go
-    const outbound = items.filter((m) => m && typeof m === "object" && typeof (m as Message).method === "string");
-    if (!outbound.length) { log("ignored a message without a method"); return Promise.resolve(); }
-    const body = Array.isArray(msg) ? outbound : outbound[0];
-    const requests = outbound.filter(isRequest);
-    // Daily quota used up: answer a single tools/call locally until reset_at instead of hitting MindThread again
-    if (hold && Date.now() >= hold.untilMs) hold = undefined;
-    const single = !Array.isArray(msg) ? (outbound[0] as Message) : undefined;
-    const toolName = (single?.params as { name?: unknown } | undefined)?.name;
-    if (hold && single && isRequest(single) && single.method === "tools/call" && !HOLD_EXEMPT_TOOLS.has(String(toolName))) {
-      o.write(JSON.stringify(heldAnswer(single)));
+    const items: unknown[] = Array.isArray(msg) ? msg : [msg];
+    const batch = Array.isArray(msg);
+    // JSON-RPC 2.0: an empty batch is one Invalid Request answered with id null
+    if (batch && !items.length) {
+      o.write(JSON.stringify(invalidRequest(null, "empty batch")));
       return Promise.resolve();
     }
+    // Anything that is not a request, notification or response (null, a number, {}) is an Invalid Request
+    const local: Message[] = items.filter((m) => !isValidInbound(m)).map((m) => invalidRequest(m));
+    // Only requests and notifications go upstream; the hosted server never sends requests to the client, so client responses have nowhere to go
+    const outbound = items.filter((m): m is Message => isObject(m) && typeof m.method === "string");
+    // Daily quota used up: answer tools/call locally until reset_at instead of hitting MindThread again, in a batch too
+    if (hold && Date.now() >= hold.untilMs) hold = undefined;
+    const isHeld = (m: Message) => !!hold && isRequest(m) && m.method === "tools/call"
+      && !HOLD_EXEMPT_TOOLS.has(String((m.params as { name?: unknown } | undefined)?.name));
+    for (const m of outbound) if (isHeld(m)) local.push(heldAnswer(m));
+    const send = outbound.filter((m) => !isHeld(m));
+    if (!send.length) {
+      if (local.length) o.write(JSON.stringify(batch ? local : local[0]));
+      else log("ignored a message without a method");
+      return Promise.resolve();
+    }
+    const body = batch ? send : send[0];
+    const requests = send.filter(isRequest);
     // Anything sent while initialize is still in flight waits for it, so it carries the negotiated MCP-Protocol-Version
     const gate = initializing;
-    const p = (gate ? gate.then(() => forward(body, requests)) : forward(body, requests))
+    const p = (gate ? gate.then(() => forward(body, requests, local)) : forward(body, requests, local))
       .catch((e) => log(`bridge error: ${e instanceof Error ? e.message : String(e)}`));
     if (requests.some((r) => r.method === "initialize")) {
       initializing = p;

@@ -18,6 +18,7 @@ test("server.json matches package.json", () => {
   assert.equal(npm.version, pkg.version);
   assert.equal(npm.transport.type, "stdio");
   assert.ok(npm.environmentVariables.some((e) => e.name === "MINDTHREAD_API_KEY" && e.isSecret));
+  assert.equal(npm.environmentVariables.find((e) => e.name === "MINDTHREAD_API_KEY").isRequired, false, "initialize, tools/list, get_playbook and list_formulas work without a key (README)");
   assert.equal(server.repository.url, pkg.repository.url.replace(/^git\+/, "").replace(/\.git$/, ""));
 });
 

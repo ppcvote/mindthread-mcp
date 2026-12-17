@@ -9,7 +9,7 @@
  */
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
-import { createBridge } from "./bridge.js";
+import { createBridge, isPrintableKey, KEY_FORMAT_HINT } from "./bridge.js";
 
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 const DEFAULT_URL = "https://mindthread.tw/api/mcp";
@@ -43,9 +43,12 @@ try {
 }
 
 const apiKey = (process.env.MINDTHREAD_API_KEY || "").trim() || undefined;
-if (apiKey && !/^mt_(live|test|oat)_/.test(apiKey)) log("MINDTHREAD_API_KEY does not look like a MindThread key (expected mt_live_… or mt_test_…)");
-const masked = apiKey ? `${apiKey.slice(0, 8)}…${apiKey.slice(-4)}` : "";
-log(`${version} → ${url} (${apiKey ? `key ${masked}` : "no MINDTHREAD_API_KEY: tool list and playbook only"})`);
+const keyType = apiKey ? /^mt_(live|test|oat)_/.exec(apiKey)?.[0] : undefined;
+if (apiKey && !keyType) log("MINDTHREAD_API_KEY does not look like a MindThread key (expected mt_live_… or mt_test_…)");
+if (apiKey && !isPrintableKey(apiKey)) log(KEY_FORMAT_HINT);
+// Never print any character of the key: only which known prefix it has and its length
+const keyLabel = apiKey ? `key: ${keyType ? `${keyType} type` : "unknown type"}, ${apiKey.length} characters` : "";
+log(`${version} → ${url} (${apiKey ? keyLabel : "no MINDTHREAD_API_KEY: tool list and playbook only"})`);
 
 const bridge = createBridge({ url, apiKey, version, write: (line) => process.stdout.write(line + "\n"), log });
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });

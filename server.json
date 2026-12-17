@@ -28,8 +28,8 @@
       "environmentVariables": [
         {
           "name": "MINDTHREAD_API_KEY",
-          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/settings under API keys.",
-          "isRequired": true,
+          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/settings under API keys. Needed for any tool that touches your accounts; without it, initialize, tools/list, get_playbook and list_formulas still work.",
+          "isRequired": false,
           "isSecret": true,
           "format": "string"
         }
