@@ -367,3 +367,87 @@ test("the startup line never prints a character of the key, whatever its length 
     for (const part of hidden) assert.ok(!s.stderr.includes(part), `"${part}" of a ${key.length}-character key must not be printed`);
   }
 });
+
+// ── review follow-ups (2026-12-18) ──
+test("an endpoint that is not mindthread.tw or this machine: the startup log says the key goes there, without the key", async () => {
+  const s = await runBridge({ MINDTHREAD_MCP_URL: "https://mcp.example.invalid/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY }, []);
+  assert.match(s.stderr, /MINDTHREAD_API_KEY will be sent to mcp\.example\.invalid/);
+  assert.ok(!s.stderr.includes("FAKEKEY"), "the key itself is never printed");
+  for (const env of [
+    { MINDTHREAD_MCP_URL: "http://127.0.0.1:9/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY },
+    { MINDTHREAD_MCP_URL: "https://mindthread.tw/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY },
+    { MINDTHREAD_MCP_URL: "https://mcp.example.invalid/api/mcp" },
+  ]) {
+    const quiet = await runBridge(env, []);
+    assert.ok(!quiet.stderr.includes("will be sent to"), JSON.stringify(env));
+  }
+});
+
+test("an answer without \"jsonrpc\" is still the answer to its id; another jsonrpc value is not", async () => {
+  const m = await mockServer((msg) => {
+    if (msg.id === 41) return { body: { id: 41, result: { tools: [] } } };
+    if (msg.id === 42) return { body: { id: 42, error: { code: -32602, message: "bad params" } } };
+    if (msg.id === 43) return { body: { jsonrpc: "1.0", id: 43, result: {} } };
+    return null;
+  });
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [41, 42, 43].map((id) => ({ jsonrpc: "2.0", id, method: "tools/list" })));
+    const byId = Object.fromEntries(r.messages.map((x) => [x.id, x]));
+    assert.deepEqual(byId[41], { jsonrpc: "2.0", id: 41, result: { tools: [] } });
+    assert.deepEqual(byId[42], { jsonrpc: "2.0", id: 42, error: { code: -32602, message: "bad params" } });
+    assert.equal(byId[43].error.code, -32603);
+    assert.match(r.stderr, /without "jsonrpc": "2.0"/);
+  } finally { await m.close(); }
+});
+
+test("a second answer for the same id is ignored, in a batch and in an SSE stream", async () => {
+  const m = await mockServer((msg) => {
+    if (Array.isArray(msg)) return { body: [{ jsonrpc: "2.0", id: 51, result: { n: 1 } }, { jsonrpc: "2.0", id: 51, result: { n: 2 } }, { jsonrpc: "2.0", id: 52, result: {} }] };
+    if (msg.id === 53) {
+      const ev = (n) => `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 53, result: { n } })}\n\n`;
+      return { type: "text/event-stream", body: ev(1) + ev(2) };
+    }
+    return null;
+  });
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [
+      [{ jsonrpc: "2.0", id: 51, method: "tools/list" }, { jsonrpc: "2.0", id: 52, method: "tools/list" }],
+      { jsonrpc: "2.0", id: 53, method: "tools/list" },
+    ]);
+    const batch = r.messages.find(Array.isArray);
+    assert.deepEqual(batch.map((x) => x.id), [51, 52]);
+    assert.deepEqual(batch[0].result, { n: 1 }, "the first answer wins");
+    const single = r.messages.filter((x) => !Array.isArray(x) && x.id === 53);
+    assert.equal(single.length, 1);
+    assert.deepEqual(single[0].result, { n: 1 });
+    assert.match(r.stderr, /ignored 1 repeated answer/);
+  } finally { await m.close(); }
+});
+
+test("a body that stalls longer than timeoutMs is reported as not complete in time", async () => {
+  const { createBridge } = await import("../dist/bridge.js");
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" }); res.write('{"jsonrpc":"2.0","id":61,'); });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const lines = [], logs = [];
+  try {
+    const bridge = createBridge({
+      url: `http://127.0.0.1:${server.address().port}/api/mcp`, version: "test", timeoutMs: 300,
+      write: (l) => lines.push(JSON.parse(l)), log: (l) => logs.push(l),
+    });
+    const started = Date.now();
+    await bridge.handleLine(JSON.stringify({ jsonrpc: "2.0", id: 61, method: "tools/list" }));
+    assert.ok(Date.now() - started < 5000, "the timeout ends the read");
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].id, 61);
+    assert.equal(lines[0].error.code, -32603);
+    assert.match(lines[0].error.message, /answer was cut off: not complete within 0 s/);
+    assert.deepEqual(lines[0].error.data, { status: 200 });
+    assert.ok(logs.some((l) => /reading the answer failed \(HTTP 200\): TimeoutError/.test(l)), logs.join("\n"));
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});

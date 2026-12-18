@@ -10,6 +10,11 @@
 - An answer cut off mid-body (connection closed or timeout while reading) is reported as cut off instead of as an empty body.
 - A key with spaces or characters that are not plain ASCII gets a message saying so, instead of "Cannot reach MindThread … Check the network".
 - `server.json` marks `MINDTHREAD_API_KEY` as not required, matching the README: `initialize`, `tools/list`, `get_playbook` and `list_formulas` work without it.
+- An answer without `"jsonrpc": "2.0"` (some gateways drop the field) is passed to the client as the answer to its id, with the field added, when it has a `result` or an `error` object with a `code`. It used to be dropped and replaced by a -32603 error. Any other `jsonrpc` value is still dropped. The stderr log counts both cases.
+- A second answer for the same id, in a batch or in an SSE stream, is ignored (the first one wins), so the client never gets two responses to one request.
+- When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
+- Tests: a response body that stalls longer than the timeout is reported as cut off, not complete in time.
+- README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`). The rate-limit note says that 0.2.1 holds only single tool calls and that the hold inside a batch is Unreleased.
 - README: a Build and test from source section, a clearer note on what `npx` gets while npm is behind, a note that the Tools table predates `get_top_posts`, `save_brand_doc` and `get_brand_doc`, and that a key goes to `MINDTHREAD_MCP_URL` when you set it.
 
 ## 0.2.1 (2026-11-02)

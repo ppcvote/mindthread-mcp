@@ -134,7 +134,7 @@ Without a key, `initialize`, `tools/list`, `get_playbook` and `list_formulas` st
 
 The set any client sees before signing in, generated from the live server with `npm run tools-table`. The server is the source of truth: when it adds a tool, this package exposes it without an update.
 
-This table was last generated on 2026-10-26, before MindThread API 1.22.0, so `get_top_posts`, `save_brand_doc` and `get_brand_doc` (mentioned above) are not in it. Your client's `tools/list` always shows the server's current set.
+This table was last generated on 2026-12-18 (43 tools). Your client's `tools/list` always shows the server's current set.
 
 <!-- TOOLS:START -->
 | Tool | Title | Kind | What it does |
@@ -169,6 +169,9 @@ This table was last generated on 2026-10-26, before MindThread API 1.22.0, so `g
 | `approve_pending_reply` | Send a drafted reply | write | Approves one drafted cloud patrol reply by id and sends it to Threads now, optionally with an edited reply text that passes the same quality … |
 | `reject_pending_reply` | Reject a drafted reply | write | Rejects one drafted cloud patrol reply by id with an optional note. |
 | `list_events` | List recent events | read | Returns the member's event feed for the last 7 days, newest first (limit 1 to 200): post.published, post.failed, reply.sent, patrol.reply, … |
+| `get_top_posts` | Get top posts | read | Returns the best posts of a Threads account this member connected, ranked by engagement (likes + replies + reposts + quotes) or by views, … |
+| `save_brand_doc` | Save a brand document | write | Saves a brand, content or content-map document (Markdown or plain text, up to 50,000 characters) under a doc_id such as brand, content or … |
+| `get_brand_doc` | Get a brand document | read | Returns one saved document by doc_id (latest, or an earlier version), or lists all documents when doc_id is omitted. |
 | `analytics_insights` | Account insights | read | Returns views, likes, replies and followers for one account over a period (7d, 30d; default 30d). |
 | `list_formulas` | List content formulas | read | Lists the content formulas that generate_posts accepts, with id and a short description of each. |
 | `get_playbook` | Operating playbook | read | Returns the operating playbook for running an account through this server: the daily loop, how confirmation requests work, quotas, and the … |
@@ -188,7 +191,7 @@ This table was last generated on 2026-10-26, before MindThread API 1.22.0, so `g
 - **Content rules run in code.** `enforce: "block"` makes the server refuse a post that breaks the rules, whatever the model wrote.
 - **Kill switch.** `disable_this_key` permanently disables the key in use. You can also revoke keys and connections in Settings.
 - **Official API only.** Posting and replies go through Meta's official Threads API. MindThread never asks for your Threads password.
-- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`, or to the endpoint in `MINDTHREAD_MCP_URL` if you set one. It is never printed: logs show only its type and length (for example `key: mt_live_ type, N characters`). 0.2.0 on npm shows the first 8 and last 4 characters instead.
+- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`, or to the endpoint in `MINDTHREAD_MCP_URL` if you set one. When that endpoint is not `mindthread.tw` or this machine, the first log line says so: `MINDTHREAD_API_KEY will be sent to <host>`. It is never printed: logs show only its type and length (for example `key: mt_live_ type, N characters`). 0.2.0 on npm shows the first 8 and last 4 characters instead.
 
 ## Configuration
 
@@ -205,9 +208,9 @@ Requires Node.js 18.17 or newer. No runtime dependencies.
 - **"MindThread rejected the key"**: the key is wrong, revoked or disabled. Create a new one in Settings → API keys.
 - **`approval_required`**: working as intended. Open the link the agent shows you, confirm, and the post goes out.
 - **`insufficient_scope`**: that permission is set to `deny` for this key. The error's `fix` field names the setting to change.
-- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge (0.2.1 and later) holds tool calls until the reset (00:00 Asia/Taipei), also inside a JSON-RPC batch, and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through.
+- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge (0.2.1 and later) holds tool calls until the reset (00:00 Asia/Taipei) and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through. 0.2.1 holds only single calls: a `tools/call` inside a JSON-RPC batch is still sent. Holding calls inside a batch too is in this repository (Unreleased), not yet on npm.
 - **"MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII"**: the key was pasted with a space, a full-width character or a placeholder. Copy it again from Settings → API keys.
-- **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the full endpoint is in the first log line.
+- **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the full endpoint is in the startup log line.
 - Logs go to stderr (Claude Desktop: Settings → Developer → Open Logs Folder). stdout carries only MCP messages.
 
 ## Build and test from source

@@ -33,9 +33,12 @@ if (arg === "--version" || arg === "-v") { process.stdout.write(version + "\n");
 
 const log = (m: string) => process.stderr.write(`[mindthread-mcp] ${m}\n`);
 const url = (process.env.MINDTHREAD_MCP_URL || DEFAULT_URL).trim();
+let host = "";
+let local = false;
 try {
   const u = new URL(url);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  host = u.hostname;
+  local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
   if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new Error("must be https");
 } catch {
   log(`MINDTHREAD_MCP_URL is not a valid https URL: ${url}`);
@@ -43,6 +46,9 @@ try {
 }
 
 const apiKey = (process.env.MINDTHREAD_API_KEY || "").trim() || undefined;
+// MINDTHREAD_MCP_URL decides where the key goes: say so when that is not MindThread or this machine
+const ours = host === "mindthread.tw" || host.endsWith(".mindthread.tw");
+if (apiKey && !ours && !local) log(`MINDTHREAD_API_KEY will be sent to ${host} (set by MINDTHREAD_MCP_URL), not to mindthread.tw`);
 const keyType = apiKey ? /^mt_(live|test|oat)_/.exec(apiKey)?.[0] : undefined;
 if (apiKey && !keyType) log("MINDTHREAD_API_KEY does not look like a MindThread key (expected mt_live_… or mt_test_…)");
 if (apiKey && !isPrintableKey(apiKey)) log(KEY_FORMAT_HINT);
