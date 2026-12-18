@@ -41,7 +41,9 @@ try {
   local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
   if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new Error("must be https");
 } catch {
-  log(`MINDTHREAD_MCP_URL is not a valid https URL: ${url}`);
+  // Print only what is safe: a URL may carry a user name and password
+  const shown = (() => { try { return new URL(url).host; } catch { return "(not a URL)"; } })();
+  log(`MINDTHREAD_MCP_URL is not a valid https URL (host: ${shown})`);
   process.exit(2);
 }
 

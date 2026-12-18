@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the endpoint redirected. If your endpoint really moved, set `MINDTHREAD_MCP_URL` to the new address.
+- An invalid `MINDTHREAD_MCP_URL` is reported with its host only, and a user name or password inside the address is hidden in network errors.
 - The startup line on stderr shows only the key type and length (`key: mt_live_ type, N characters`) and no character of the key. It used to show the first 8 and last 4 characters, which is the whole key when it has 12 characters or fewer, and one secret character of an `mt_oat_` key.
 - The daily quota hold now also covers `tools/call` inside a JSON-RPC batch. Held members are answered locally, the rest of the batch is sent, and the client still gets one array with every id. A batch of only held calls sends nothing.
 - Error messages sent to the MCP client name only the endpoint's host, not the full `MINDTHREAD_MCP_URL`, and no longer include the first 300 characters of a non-JSON answer (`error.data` keeps the HTTP status).

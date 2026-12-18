@@ -182,11 +182,15 @@ export function createBridge(o: BridgeOptions) {
     const host = endpointHost(o.url);
     let res: Response;
     try {
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs) });
+      // redirect "error": a 307 or 308 would otherwise resend the request body (the tool arguments) to another host
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
     } catch (e) {
-      const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
+      const redirected = e instanceof Error && e.name !== "TimeoutError" && /redirect/i.test(`${e.message} ${(e.cause as Error | undefined)?.message ?? ""}`);
+      const reason = redirected
+        ? "the endpoint answered with a redirect, which the bridge does not follow (your request would be sent to another address)"
+        : e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
-      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host)}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host).replace(/\/\/[^/@\s]*@/g, "//")}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
       return;
     }
     const sid = res.headers.get("mcp-session-id");
