@@ -33,22 +33,35 @@ if (arg === "--version" || arg === "-v") { process.stdout.write(version + "\n");
 
 const log = (m: string) => process.stderr.write(`[mindthread-mcp] ${m}\n`);
 const url = (process.env.MINDTHREAD_MCP_URL || DEFAULT_URL).trim();
+let host = "";
+let local = false;
+let shownUrl = "";
 try {
   const u = new URL(url);
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+  // fetch refuses an address with a user name or password, so it could never connect; it is refused here, before anything is logged or sent
+  if (u.username || u.password) throw new Error("must not contain a user name or password");
+  // What the log may show: scheme, host and path (no credentials, query or fragment)
+  shownUrl = `${u.protocol}//${u.host}${u.pathname}`;
+  host = u.hostname;
+  local = ["localhost", "127.0.0.1", "[::1]"].includes(host);
   if (u.protocol !== "https:" && !(local && u.protocol === "http:")) throw new Error("must be https");
 } catch {
-  log(`MINDTHREAD_MCP_URL is not a valid https URL: ${url}`);
+  // Print only what is safe: a URL may carry a user name and password
+  const shown = (() => { try { return new URL(url).host; } catch { return "(not a URL)"; } })();
+  log(`MINDTHREAD_MCP_URL is not a valid https URL without a user name or password (host: ${shown})`);
   process.exit(2);
 }
 
 const apiKey = (process.env.MINDTHREAD_API_KEY || "").trim() || undefined;
+// MINDTHREAD_MCP_URL decides where the key goes: say so when that is not MindThread or this machine
+const ours = host === "mindthread.tw" || host.endsWith(".mindthread.tw");
+if (apiKey && !ours && !local) log(`MINDTHREAD_API_KEY will be sent to ${host} (set by MINDTHREAD_MCP_URL), not to mindthread.tw`);
 const keyType = apiKey ? /^mt_(live|test|oat)_/.exec(apiKey)?.[0] : undefined;
 if (apiKey && !keyType) log("MINDTHREAD_API_KEY does not look like a MindThread key (expected mt_live_… or mt_test_…)");
 if (apiKey && !isPrintableKey(apiKey)) log(KEY_FORMAT_HINT);
 // Never print any character of the key: only which known prefix it has and its length
 const keyLabel = apiKey ? `key: ${keyType ? `${keyType} type` : "unknown type"}, ${apiKey.length} characters` : "";
-log(`${version} → ${url} (${apiKey ? keyLabel : "no MINDTHREAD_API_KEY: tool list and playbook only"})`);
+log(`${version} → ${shownUrl} (${apiKey ? keyLabel : "no MINDTHREAD_API_KEY: tool list and playbook only"})`);
 
 const bridge = createBridge({ url, apiKey, version, write: (line) => process.stdout.write(line + "\n"), log });
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });

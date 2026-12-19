@@ -25,7 +25,7 @@ async function mockServer(handler) {
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  return { url: `http://127.0.0.1:${server.address().port}/api/mcp`, calls, close: () => new Promise((r) => server.close(r)) };
+  return { url: `http://127.0.0.1:${server.address().port}/api/mcp`, calls, close: () => new Promise((r) => { server.closeAllConnections?.(); server.close(r); }) };
 }
 
 function defaultAnswer(msg, req) {
@@ -366,4 +366,241 @@ test("the startup line never prints a character of the key, whatever its length 
     assert.match(s.stderr, shown);
     for (const part of hidden) assert.ok(!s.stderr.includes(part), `"${part}" of a ${key.length}-character key must not be printed`);
   }
+});
+
+// ── review follow-ups (2026-12-18) ──
+test("an endpoint that is not mindthread.tw or this machine: the startup log says the key goes there, without the key", async () => {
+  const s = await runBridge({ MINDTHREAD_MCP_URL: "https://mcp.example.invalid/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY }, []);
+  assert.match(s.stderr, /MINDTHREAD_API_KEY will be sent to mcp\.example\.invalid/);
+  assert.ok(!s.stderr.includes("FAKEKEY"), "the key itself is never printed");
+  for (const env of [
+    { MINDTHREAD_MCP_URL: "http://127.0.0.1:9/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY },
+    { MINDTHREAD_MCP_URL: "https://mindthread.tw/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY },
+    { MINDTHREAD_MCP_URL: "https://mcp.example.invalid/api/mcp" },
+  ]) {
+    const quiet = await runBridge(env, []);
+    assert.ok(!quiet.stderr.includes("will be sent to"), JSON.stringify(env));
+  }
+});
+
+test("an answer without \"jsonrpc\" is still the answer to its id; another jsonrpc value is not", async () => {
+  const m = await mockServer((msg) => {
+    if (msg.id === 41) return { body: { id: 41, result: { tools: [] } } };
+    if (msg.id === 42) return { body: { id: 42, error: { code: -32602, message: "bad params" } } };
+    if (msg.id === 43) return { body: { jsonrpc: "1.0", id: 43, result: {} } };
+    return null;
+  });
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [41, 42, 43].map((id) => ({ jsonrpc: "2.0", id, method: "tools/list" })));
+    const byId = Object.fromEntries(r.messages.map((x) => [x.id, x]));
+    assert.deepEqual(byId[41], { jsonrpc: "2.0", id: 41, result: { tools: [] } });
+    assert.deepEqual(byId[42], { jsonrpc: "2.0", id: 42, error: { code: -32602, message: "bad params" } });
+    assert.equal(byId[43].error.code, -32603);
+    assert.match(r.stderr, /without "jsonrpc": "2.0"/);
+  } finally { await m.close(); }
+});
+
+test("a second answer for the same id is ignored, in a batch and in an SSE stream", async () => {
+  const m = await mockServer((msg) => {
+    if (Array.isArray(msg)) return { body: [{ jsonrpc: "2.0", id: 51, result: { n: 1 } }, { jsonrpc: "2.0", id: 51, result: { n: 2 } }, { jsonrpc: "2.0", id: 52, result: {} }] };
+    if (msg.id === 53) {
+      const ev = (n) => `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: 53, result: { n } })}\n\n`;
+      return { type: "text/event-stream", body: ev(1) + ev(2) };
+    }
+    return null;
+  });
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [
+      [{ jsonrpc: "2.0", id: 51, method: "tools/list" }, { jsonrpc: "2.0", id: 52, method: "tools/list" }],
+      { jsonrpc: "2.0", id: 53, method: "tools/list" },
+    ]);
+    const batch = r.messages.find(Array.isArray);
+    assert.deepEqual(batch.map((x) => x.id), [51, 52]);
+    assert.deepEqual(batch[0].result, { n: 1 }, "the first answer wins");
+    const single = r.messages.filter((x) => !Array.isArray(x) && x.id === 53);
+    assert.equal(single.length, 1);
+    assert.deepEqual(single[0].result, { n: 1 });
+    assert.match(r.stderr, /ignored 1 repeated answer/);
+  } finally { await m.close(); }
+});
+
+test("a body that stalls longer than timeoutMs is reported as not complete in time", async () => {
+  const { createBridge } = await import("../dist/bridge.js");
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" }); res.write('{"jsonrpc":"2.0","id":61,'); });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const lines = [], logs = [];
+  try {
+    const bridge = createBridge({
+      url: `http://127.0.0.1:${server.address().port}/api/mcp`, version: "test", timeoutMs: 300,
+      write: (l) => lines.push(JSON.parse(l)), log: (l) => logs.push(l),
+    });
+    const started = Date.now();
+    await bridge.handleLine(JSON.stringify({ jsonrpc: "2.0", id: 61, method: "tools/list" }));
+    assert.ok(Date.now() - started < 5000, "the timeout ends the read");
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].id, 61);
+    assert.equal(lines[0].error.code, -32603);
+    assert.match(lines[0].error.message, /answer was cut off: not complete within 0 s/);
+    assert.deepEqual(lines[0].error.data, { status: 200 });
+    assert.ok(logs.some((l) => /reading the answer failed \(HTTP 200\): TimeoutError/.test(l)), logs.join("\n"));
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+// ── review follow-ups, round 2 (2026-12-19) ──
+test("a redirect is not followed: the tool arguments never reach the other host, and the error says why", async () => {
+  for (const status of [301, 302, 303, 307, 308]) {
+    const other = await mockServer(() => ({ status: 200, body: { jsonrpc: "2.0", id: 71, result: {} } }));
+    const first = await mockServer(() => ({ status, headers: { Location: `${other.url}/deep/path?token=QSECRET` }, body: "" }));
+    try {
+      const r = await runBridge({ MINDTHREAD_MCP_URL: first.url, MINDTHREAD_API_KEY: FAKE_KEY }, [
+        { jsonrpc: "2.0", id: 71, method: "tools/call", params: { name: "get_me", arguments: { text: "private post text" } } },
+      ]);
+      assert.equal(first.calls.length, 1, `HTTP ${status}: the first host was asked once`);
+      assert.equal(other.calls.length, 0, `HTTP ${status}: the redirect target received nothing`);
+      assert.equal(r.messages.length, 1);
+      assert.equal(r.messages[0].id, 71);
+      assert.equal(r.messages[0].error.code, -32603);
+      const msg = r.messages[0].error.message;
+      const otherHost = new URL(other.url).host;
+      assert.match(msg, new RegExp(`^MindThread at 127\\.0\\.0\\.1 answered HTTP ${status}, a redirect to ${otherHost.replace(/\./g, "\\.")}\\. The bridge does not follow redirects`));
+      assert.ok(msg.includes("https://mindthread.tw/api/mcp"), "the message names the official address");
+      assert.match(msg, /Set MINDTHREAD_MCP_URL to the correct address/);
+      assert.ok(!/Cannot reach|Check the network/.test(msg), `the server was reached, so the message does not blame the network: ${msg}`);
+      assert.deepEqual(r.messages[0].error.data, { status });
+      assert.ok(!r.stdout.includes("private post text") && !r.stdout.includes("deep/path") && !r.stdout.includes("QSECRET") && !r.stdout.includes(other.url), "the answer shows the target's host only, not its path or query, and not the arguments");
+    } finally { await first.close(); await other.close(); }
+  }
+});
+
+test("a redirect to the same host (trailing slash, relative path) or without a usable Location gets the same explanation, nothing is followed", async () => {
+  for (const location of ["/api/mcp/", "/moved/api/mcp", undefined, "http://[bad"]) {
+    const first = await mockServer(() => ({ status: 308, headers: location === undefined ? {} : { Location: location }, body: "" }));
+    try {
+      const r = await runBridge({ MINDTHREAD_MCP_URL: first.url, MINDTHREAD_API_KEY: FAKE_KEY }, [{ jsonrpc: "2.0", id: 72, method: "tools/list" }]);
+      assert.equal(first.calls.length, 1, `${location}: not followed`);
+      const msg = r.messages[0].error.message;
+      const target = location === "/api/mcp/" || location === "/moved/api/mcp" ? "127\\.0\\.0\\.1:\\d+" : "another address";
+      assert.match(msg, new RegExp(`answered HTTP 308, a redirect to ${target}\\. The bridge does not follow redirects`), `${location}: ${msg}`);
+      assert.ok(!/Check the network/.test(msg), msg);
+    } finally { await first.close(); }
+  }
+});
+
+test("only an official mindthread.tw host counts as official: look-alike hosts get the key notice, real subdomains do not", async () => {
+  for (const url of [
+    "https://notmindthread.tw/api/mcp",
+    "https://evilmindthread.tw/api/mcp",
+    "https://mindthread.tw.evil.example/api/mcp",
+    "https://mindthread.tw-evil.example/api/mcp",
+    "https://mindthread.twx/api/mcp",
+    "https://evil.example/mindthread.tw/api/mcp",
+  ]) {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: url, MINDTHREAD_API_KEY: FAKE_KEY }, []);
+    assert.match(s.stderr, /MINDTHREAD_API_KEY will be sent to /, url);
+    assert.match(s.stderr, new RegExp(`sent to ${new URL(url).hostname.replace(/\./g, "\\.")} `), url);
+  }
+  for (const url of ["https://mindthread.tw/api/mcp", "https://api.mindthread.tw/api/mcp", "https://MINDTHREAD.TW/api/mcp"]) {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: url, MINDTHREAD_API_KEY: FAKE_KEY }, []);
+    assert.ok(!s.stderr.includes("will be sent to"), url);
+  }
+  // A user name placed to look like the official host does not make the real host official: an address with a user name is refused outright
+  const tricky = await runBridge({ MINDTHREAD_MCP_URL: "https://mindthread.tw@evil.example/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY }, []);
+  assert.equal(tricky.code, 2);
+  assert.match(tricky.stderr, /\(host: evil\.example\)/);
+  assert.ok(!tricky.stderr.includes("mindthread.tw@"), tricky.stderr);
+});
+
+test("an invalid endpoint prints the host only, never a password in the URL", async () => {
+  const s = await runBridge({ MINDTHREAD_MCP_URL: "http://user:PWSECRET@example.com/api/mcp", MINDTHREAD_API_KEY: FAKE_KEY }, []);
+  assert.equal(s.code, 2);
+  assert.match(s.stderr, /not a valid https URL/);
+  assert.ok(!s.stderr.includes("PWSECRET") && !s.stderr.includes("user:"), s.stderr);
+  const junk = await runBridge({ MINDTHREAD_MCP_URL: "not a url PWSECRET", MINDTHREAD_API_KEY: FAKE_KEY }, []);
+  assert.equal(junk.code, 2);
+  assert.ok(!junk.stderr.includes("PWSECRET"), junk.stderr);
+});
+
+test("an endpoint with a user name or password is refused at startup, and the startup log never shows the password", async () => {
+  for (const url of ["https://user:PWSECRET@mindthread.invalid/api/mcp", "https://user:PWSECRET@Mindthread.Invalid", "https://onlyuser@mindthread.invalid/api/mcp", "https://:PWSECRET@mindthread.invalid/api/mcp"]) {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: url, MINDTHREAD_API_KEY: FAKE_KEY }, [{ jsonrpc: "2.0", id: 81, method: "tools/list" }]);
+    assert.equal(s.code, 2, url);
+    assert.match(s.stderr, /without a user name or password \(host: mindthread\.invalid\)/, s.stderr);
+    assert.ok(!/PWSECRET|user/.test(s.stderr.replace("user name or password", "")), s.stderr);
+    assert.equal(s.stdout, "", "no request was answered or sent");
+  }
+});
+
+test("the startup line shows scheme, host and path only: no query, and a custom path is kept", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: `${m.url}?token=QSECRET#FRAGSECRET`, MINDTHREAD_API_KEY: FAKE_KEY }, []);
+    assert.match(s.stderr, /→ http:\/\/127\.0\.0\.1:\d+\/api\/mcp \(key: mt_test_ type/);
+    assert.ok(!/QSECRET|FRAGSECRET/.test(s.stderr), s.stderr);
+  } finally { await m.close(); }
+});
+
+test("0.0.0.0 is not a local address: plain http to it is refused", async () => {
+  for (const url of ["http://0.0.0.0:9/api/mcp", "http://127.0.0.2:9/api/mcp", "http://foo.localhost:9/api/mcp"]) {
+    const s = await runBridge({ MINDTHREAD_MCP_URL: url, MINDTHREAD_API_KEY: FAKE_KEY }, []);
+    assert.equal(s.code, 2, url);
+    assert.match(s.stderr, /not a valid https URL/);
+  }
+});
+
+test("the error shown to the client names the host only: not the path or query of the endpoint, even when the runtime's message repeats them", async () => {
+  const { createBridge } = await import("../dist/bridge.js");
+  const lines = [];
+  const url = "https://mindthread.invalid/private/path?token=QSECRET";
+  const bridge = createBridge({
+    url, version: "test",
+    fetchImpl: async () => { throw new Error(`connect failed for ${url}`); },
+    write: (l) => lines.push(JSON.parse(l)), log: () => {},
+  });
+  await bridge.handleLine(JSON.stringify({ jsonrpc: "2.0", id: 83, method: "tools/list" }));
+  assert.match(lines[0].error.message, /^Cannot reach MindThread at mindthread\.invalid: connect failed for mindthread\.invalid\./);
+  assert.ok(!/private\/path|QSECRET/.test(lines[0].error.message), lines[0].error.message);
+});
+
+test("a network error that repeats the address in another form still does not show the password", async () => {
+  const { createBridge } = await import("../dist/bridge.js");
+  const lines = [];
+  const bridge = createBridge({
+    url: "https://user:PWSECRET@mindthread.invalid", version: "test",
+    fetchImpl: async () => { throw new Error("connect failed for https://user:PWSECRET@MINDTHREAD.invalid:443/ (retry https://user:PWSECRET@mindthread.invalid/api/mcp)"); },
+    write: (l) => lines.push(JSON.parse(l)), log: () => {},
+  });
+  await bridge.handleLine(JSON.stringify({ jsonrpc: "2.0", id: 82, method: "tools/list" }));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].error.code, -32603);
+  assert.ok(!JSON.stringify(lines[0]).includes("PWSECRET"), JSON.stringify(lines[0]));
+  assert.match(lines[0].error.message, /Cannot reach MindThread at mindthread\.invalid/);
+});
+
+test("a server answer is accepted only with a numeric error code and a string or number id", async () => {
+  const m = await mockServer((msg) => {
+    if (msg.id === 91) return { body: { id: 91, error: { message: "no code here" } } };
+    if (msg.id === 92) return { body: { id: 92, error: { code: "-32602", message: "code is a string" } } };
+    if (msg.id === 93) return { body: { id: true, result: {} } };
+    if (msg.id === 94) return { body: { id: { a: 1 }, result: {} } };
+    if (msg.id === 95) return { body: { id: 95, error: { code: -32602, message: "fine" } } };
+    return null;
+  });
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [91, 92, 93, 94, 95].map((id) => ({ jsonrpc: "2.0", id, method: "tools/list" })));
+    assert.equal(r.messages.length, 5, "one line per request, and the odd server answers are not passed on");
+    assert.ok(r.messages.every((x) => typeof x.id === "number"), JSON.stringify(r.messages.map((x) => x.id)));
+    const by = Object.fromEntries(r.messages.map((x) => [x.id, x]));
+    for (const id of [91, 92, 93, 94]) {
+      assert.equal(by[id].error.code, -32603, `id ${id} gets the bridge's own error`);
+      assert.match(by[id].error.message, /without a JSON-RPC answer/);
+    }
+    assert.equal(by[95].error.code, -32602);
+    assert.equal(by[95].error.message, "fine");
+  } finally { await m.close(); }
 });

@@ -44,9 +44,22 @@ const isObject = (m: unknown): m is Message => !!m && typeof m === "object" && !
 /** What a client may send: a request or notification (string method), or a response to a server request (result or error) */
 const isValidInbound = (m: unknown): boolean => isObject(m) && (typeof m.method === "string" || "result" in m || "error" in m);
 
-/** A JSON-RPC message from the server: a response (id plus result or error), or a server request or notification */
+/** A JSON-RPC error object: at least a numeric code */
+const isErrorObject = (e: unknown): boolean => isObject(e) && typeof e.code === "number";
+
+/**
+ * A JSON-RPC message from the server: a response (id plus result or error), or a server request or notification.
+ * A response that leaves out `jsonrpc` (some gateways drop it) is still the answer to its id when it has a result or
+ * an error object with a code, so the client gets it instead of a -32603; a different `jsonrpc` value is not accepted.
+ */
 const isRpcFromServer = (m: unknown): m is Message =>
-  isObject(m) && m.jsonrpc === "2.0" && (typeof m.method === "string" || (m.id !== undefined && ("result" in m || "error" in m)));
+  isObject(m) && (
+    (m.jsonrpc === "2.0" && (typeof m.method === "string" || (m.id !== undefined && ("result" in m || "error" in m))))
+    || isResponseWithoutVersion(m));
+
+const isResponseWithoutVersion = (m: Message): boolean =>
+  m.jsonrpc === undefined && m.method === undefined && (typeof m.id === "string" || typeof m.id === "number")
+  && ("result" in m || ("error" in m && isErrorObject(m.error)));
 
 /** A printable ASCII token, which is what an HTTP header value can carry */
 export const isPrintableKey = (key: string): boolean => /^[\x21-\x7e]+$/.test(key);
@@ -62,6 +75,15 @@ function invalidRequest(m: unknown, detail = "expected a JSON-RPC request, notif
 }
 
 /** Only the host name of the endpoint, so a private path or query never reaches the MCP client */
+/** The address every install should use */
+export const OFFICIAL_URL = "https://mindthread.tw/api/mcp";
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/** Host (with port) of a redirect's Location, resolved against the endpoint; "another address" when it is missing or not a URL */
+function redirectHost(location: string | null, base: string): string {
+  try { return location ? new URL(location, base).host || "another address" : "another address"; } catch { return "another address"; }
+}
+
 function endpointHost(url: string): string {
   try { return new URL(url).hostname || "the configured endpoint"; } catch { return "the configured endpoint"; }
 }
@@ -169,11 +191,22 @@ export function createBridge(o: BridgeOptions) {
     const host = endpointHost(o.url);
     let res: Response;
     try {
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs) });
+      // redirect "manual": a followed 307 or 308 would resend the request body (the tool arguments) to another host
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
     } catch (e) {
       const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
-      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host)}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host).replace(/\/\/[^/@\s]*@/g, "//")}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      return;
+    }
+    if (REDIRECTS.has(res.status)) {
+      await res.body?.cancel().catch(() => {});
+      // The server was reached; it says the endpoint lives elsewhere. Only the target's host is shown, never its path, query or any user name
+      failAll(
+        -32603,
+        `MindThread at ${host} answered HTTP ${res.status}, a redirect to ${redirectHost(res.headers.get("location"), o.url)}. The bridge does not follow redirects, so your request was not sent there. Set MINDTHREAD_MCP_URL to the correct address (the official one is ${OFFICIAL_URL}), or remove MINDTHREAD_MCP_URL to use it, then restart your MCP client.`,
+        { status: res.status },
+      );
       return;
     }
     const sid = res.headers.get("mcp-session-id");
@@ -201,12 +234,16 @@ export function createBridge(o: BridgeOptions) {
       }
     }
     const answered = new Set<unknown>();
-    let dropped = 0;
+    let dropped = 0, repeated = 0, unversioned = 0;
     for (const p of payloads) {
-      for (const m of Array.isArray(p) ? p : [p]) {
-        if (!isRpcFromServer(m)) { dropped++; continue; }
+      for (const raw of Array.isArray(p) ? p : [p]) {
+        if (!isRpcFromServer(raw)) { dropped++; continue; }
         // A server notification or request (progress over SSE, for example) goes to the client as its own line
-        if (typeof m.method === "string") { o.write(JSON.stringify(m)); continue; }
+        if (typeof raw.method === "string") { o.write(JSON.stringify(raw)); continue; }
+        // One answer per id: a second answer for the same id would leave the client with two responses to one request
+        if (answered.has(raw.id)) { repeated++; continue; }
+        if (raw.jsonrpc === undefined) unversioned++;
+        const m: Message = raw.jsonrpc === undefined ? { jsonrpc: "2.0", ...raw } : raw;
         const h = dailyLimitHold(m);
         if (h && (!hold || h.untilMs > hold.untilMs)) {
           hold = h;
@@ -221,6 +258,8 @@ export function createBridge(o: BridgeOptions) {
       }
     }
     if (dropped) log(`dropped ${dropped} message(s) in an HTTP ${res.status} answer that are not JSON-RPC`);
+    if (repeated) log(`ignored ${repeated} repeated answer(s) for an id that was already answered in an HTTP ${res.status} answer`);
+    if (unversioned) log(`passed on ${unversioned} answer(s) without "jsonrpc": "2.0" in an HTTP ${res.status} answer, with the field added`);
     for (const r of requests) {
       if (!answered.has(r.id)) answers.push(rpcError(r.id as Id, -32603, `MindThread answered HTTP ${res.status} without a JSON-RPC answer for this request`, { status: res.status }));
     }

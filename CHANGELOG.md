@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the server answered with a redirect, to which host (host only, no path or query), and that `MINDTHREAD_MCP_URL` should be set to the correct address, `https://mindthread.tw/api/mcp`. A `www.` address such as `https://www.mindthread.tw/api/mcp` is redirected by the server, so it needs that change.
+- An address in `MINDTHREAD_MCP_URL` that contains a user name or password is refused at startup (exit code 2, host only in the log). It could never connect, because the runtime's `fetch` rejects such addresses, and the startup line used to print it as typed. The startup line now shows scheme, host and path only.
+- An invalid `MINDTHREAD_MCP_URL` is reported with its host only, and a user name or password inside the address is hidden in network errors.
 - The startup line on stderr shows only the key type and length (`key: mt_live_ type, N characters`) and no character of the key. It used to show the first 8 and last 4 characters, which is the whole key when it has 12 characters or fewer, and one secret character of an `mt_oat_` key.
 - The daily quota hold now also covers `tools/call` inside a JSON-RPC batch. Held members are answered locally, the rest of the batch is sent, and the client still gets one array with every id. A batch of only held calls sends nothing.
 - Error messages sent to the MCP client name only the endpoint's host, not the full `MINDTHREAD_MCP_URL`, and no longer include the first 300 characters of a non-JSON answer (`error.data` keeps the HTTP status).
@@ -10,6 +13,11 @@
 - An answer cut off mid-body (connection closed or timeout while reading) is reported as cut off instead of as an empty body.
 - A key with spaces or characters that are not plain ASCII gets a message saying so, instead of "Cannot reach MindThread … Check the network".
 - `server.json` marks `MINDTHREAD_API_KEY` as not required, matching the README: `initialize`, `tools/list`, `get_playbook` and `list_formulas` work without it.
+- An answer without `"jsonrpc": "2.0"` (some gateways drop the field) is passed to the client as the answer to its id, with the field added, when it has a `result` or an `error` object with a `code`. It used to be dropped and replaced by a -32603 error. Any other `jsonrpc` value is still dropped. The stderr log counts both cases.
+- A second answer for the same id, in a batch or in an SSE stream, is ignored (the first one wins), so the client never gets two responses to one request.
+- When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
+- Tests: a response body that stalls longer than the timeout is reported as cut off, not complete in time.
+- README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`). The rate-limit note says that 0.2.1 holds only single tool calls and that the hold inside a batch is Unreleased.
 - README: a Build and test from source section, a clearer note on what `npx` gets while npm is behind, a note that the Tools table predates `get_top_posts`, `save_brand_doc` and `get_brand_doc`, and that a key goes to `MINDTHREAD_MCP_URL` when you set it.
 
 ## 0.2.1 (2026-11-02)
