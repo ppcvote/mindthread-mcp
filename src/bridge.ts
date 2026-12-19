@@ -75,6 +75,15 @@ function invalidRequest(m: unknown, detail = "expected a JSON-RPC request, notif
 }
 
 /** Only the host name of the endpoint, so a private path or query never reaches the MCP client */
+/** The address every install should use */
+export const OFFICIAL_URL = "https://mindthread.tw/api/mcp";
+const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+
+/** Host (with port) of a redirect's Location, resolved against the endpoint; "another address" when it is missing or not a URL */
+function redirectHost(location: string | null, base: string): string {
+  try { return location ? new URL(location, base).host || "another address" : "another address"; } catch { return "another address"; }
+}
+
 function endpointHost(url: string): string {
   try { return new URL(url).hostname || "the configured endpoint"; } catch { return "the configured endpoint"; }
 }
@@ -182,15 +191,22 @@ export function createBridge(o: BridgeOptions) {
     const host = endpointHost(o.url);
     let res: Response;
     try {
-      // redirect "error": a 307 or 308 would otherwise resend the request body (the tool arguments) to another host
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+      // redirect "manual": a followed 307 or 308 would resend the request body (the tool arguments) to another host
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
     } catch (e) {
-      const redirected = e instanceof Error && e.name !== "TimeoutError" && /redirect/i.test(`${e.message} ${(e.cause as Error | undefined)?.message ?? ""}`);
-      const reason = redirected
-        ? "the endpoint answered with a redirect, which the bridge does not follow (your request would be sent to another address)"
-        : e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
+      const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
       failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host).replace(/\/\/[^/@\s]*@/g, "//")}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      return;
+    }
+    if (REDIRECTS.has(res.status)) {
+      await res.body?.cancel().catch(() => {});
+      // The server was reached; it says the endpoint lives elsewhere. Only the target's host is shown, never its path, query or any user name
+      failAll(
+        -32603,
+        `MindThread at ${host} answered HTTP ${res.status}, a redirect to ${redirectHost(res.headers.get("location"), o.url)}. The bridge does not follow redirects, so your request was not sent there. Set MINDTHREAD_MCP_URL to the correct address (the official one is ${OFFICIAL_URL}), or remove MINDTHREAD_MCP_URL to use it, then restart your MCP client.`,
+        { status: res.status },
+      );
       return;
     }
     const sid = res.headers.get("mcp-session-id");

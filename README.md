@@ -198,7 +198,7 @@ This table was last generated on 2026-12-18 (43 tools). Your client's `tools/lis
 | Variable | Required | Meaning |
 |----------|----------|---------|
 | `MINDTHREAD_API_KEY` | for any tool that touches your accounts | `mt_live_…` or `mt_test_…` |
-| `MINDTHREAD_MCP_URL` | no | Endpoint override, default `https://mindthread.tw/api/mcp` |
+| `MINDTHREAD_MCP_URL` | no | Endpoint override, default `https://mindthread.tw/api/mcp`. Use exactly that address (no `www.`, no user name or password); a redirect is reported, not followed |
 
 Requires Node.js 18.17 or newer. No runtime dependencies.
 
@@ -210,7 +210,9 @@ Requires Node.js 18.17 or newer. No runtime dependencies.
 - **`insufficient_scope`**: that permission is set to `deny` for this key. The error's `fix` field names the setting to change.
 - **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge (0.2.1 and later) holds tool calls until the reset (00:00 Asia/Taipei) and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through. 0.2.1 (not on npm yet) holds only single calls: a `tools/call` inside a JSON-RPC batch is still sent. Holding calls inside a batch too is in this repository (Unreleased), not yet on npm.
 - **"MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII"**: the key was pasted with a space, a full-width character or a placeholder. Copy it again from Settings → API keys.
-- **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the full endpoint is in the startup log line.
+- **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the startup log line shows the endpoint without any query.
+- **"MindThread at <host> answered HTTP 308, a redirect to <other host>"**: the server was reached, but the address in `MINDTHREAD_MCP_URL` is not the one it serves. The bridge never follows a redirect (it would resend your tool arguments to the new address), so nothing was sent there. The usual cause is a `www.` address such as `https://www.mindthread.tw/api/mcp`. Set `MINDTHREAD_MCP_URL` to `https://mindthread.tw/api/mcp`, or remove the variable (that address is the default), and restart your MCP client.
+- **"MINDTHREAD_MCP_URL is not a valid https URL without a user name or password"**: the address must not contain `user:password@`. Remove that part; the key goes in `MINDTHREAD_API_KEY`.
 - Logs go to stderr (Claude Desktop: Settings → Developer → Open Logs Folder). stdout carries only MCP messages.
 
 ## Build and test from source
