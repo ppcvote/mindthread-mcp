@@ -125,7 +125,7 @@ Not every ChatGPT account can add one: OpenAI lists Business, Enterprise and Edu
 codex mcp add mindthread --url https://mindthread.tw/api/mcp
 ```
 
-Codex detects the sign-in and opens your browser: sign in to MindThread and press **Allow**. To sign in later, run `codex mcp login mindthread`. The Codex CLI, its IDE extension and the ChatGPT desktop app share this setup.
+Codex detects the sign-in and opens your browser: sign in to MindThread and press **Allow**. The page says `chatgpt.com` wants to connect, and names the app as Codex: that is the one you just started. To sign in later, run `codex mcp login mindthread`. The Codex CLI, its IDE extension and the ChatGPT desktop app share this setup.
 
 If the sign-in does not go through, update Codex (older versions use a callback address MindThread does not accept), or use a key:
 
@@ -342,6 +342,7 @@ claude mcp login mindthread
   ```bash
   codex mcp add mindthread --url https://mindthread.tw/api/mcp
   ```
+  瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
 - **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli) 是一行指令。金鑰在 MindThread 的「設定 → API 金鑰」建立。
 
 金鑰有兩種。正式金鑰（`mt_live_` 開頭）的草稿、排程、發文都是真的；只產生草稿不會發布。測試金鑰（`mt_test_` 開頭）讀到的是真資料，寫入只模擬、不會發到 Threads，**寫出來的草稿是假文字**，像 `[TEST] Generated content #1 for topic: "咖啡"`。想看 MindThread 真的會怎麼寫，請用正式金鑰，或直接登入。
