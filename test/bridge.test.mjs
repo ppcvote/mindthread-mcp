@@ -103,7 +103,7 @@ test("without a key: tools/list works, tools/call gets an actionable 401 message
     assert.equal(byId[3].error.code, -32001);
     assert.match(byId[3].error.message, /MINDTHREAD_API_KEY is not set/);
     assert.ok(byId[3].error.message.endsWith("https://mindthread.tw/login?next=/settings/developers"), "links straight to the key page");
-    assert.match(byId[3].error.message, /Claude and ChatGPT can sign in instead, without a key/);
+    assert.match(byId[3].error.message, /Claude, ChatGPT and Codex can sign in instead, without a key/);
     assert.equal(byId[3].error.data.error, "unauthorized", "server data is kept");
     assert.equal(m.calls[0].headers.authorization, undefined);
   } finally { await m.close(); }

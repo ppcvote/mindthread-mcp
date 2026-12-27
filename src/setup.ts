@@ -27,7 +27,7 @@ export const CLIENTS: Client[] = [
     id: "claude-code",
     name: "Claude Code",
     aliases: ["claude"],
-    signIn: `Run this in a terminal, then type /mcp inside Claude Code and sign in:\n\nclaude mcp add --transport http mindthread ${OFFICIAL_URL}`,
+    signIn: `Run these two lines in a terminal. The second opens your browser to sign in:\n\nclaude mcp add --transport http mindthread ${OFFICIAL_URL}\nclaude mcp login mindthread`,
     // PowerShell drops a bare --; quoted, it reaches Claude Code from PowerShell and cmd alike
     key: (platform) => `Run this in a terminal:\n\nclaude mcp add --env MINDTHREAD_API_KEY=${PLACEHOLDER} --transport stdio mindthread ${platform === "win32" ? '"--"' : "--"} npx -y mindthread-mcp`,
   },
@@ -41,7 +41,7 @@ export const CLIENTS: Client[] = [
   {
     id: "chatgpt",
     name: "ChatGPT",
-    signIn: `Add a custom connector in ChatGPT with this address, then sign in (whether you can add one depends on your ChatGPT plan and workspace):\n\n${OFFICIAL_URL}`,
+    signIn: `On the web, open https://chatgpt.com/plugins, select the plus button, then Add custom MCP server. Choose OAuth, leave the client ID empty, paste this address, then sign in:\n\n${OFFICIAL_URL}\n\nNot every ChatGPT account can add one; in a workspace, admins decide.`,
   },
   {
     id: "cursor",
@@ -57,6 +57,7 @@ export const CLIENTS: Client[] = [
   {
     id: "codex",
     name: "Codex",
+    signIn: `Run this in a terminal. It opens your browser to sign in (if it does not go through, update Codex):\n\ncodex mcp add mindthread --url ${OFFICIAL_URL}`,
     key: () => `Paste into ~/.codex/config.toml (writing several drafts can take longer than Codex's default 60 seconds, hence the timeout):\n\n`
       + `[mcp_servers.mindthread]\ncommand = "npx"\nargs = ["-y", "mindthread-mcp"]\nenv = { MINDTHREAD_API_KEY = "${PLACEHOLDER}" }\ntool_timeout_sec = 300`,
   },
@@ -65,6 +66,12 @@ export const CLIENTS: Client[] = [
     name: "Gemini CLI",
     aliases: ["gemini-cli"],
     key: () => `Paste into ~/.gemini/settings.json:\n\n${mcpServers(STDIO)}`,
+  },
+  {
+    id: "antigravity",
+    name: "Antigravity CLI",
+    aliases: ["agy"],
+    key: () => `Run this in a terminal:\n\nagy mcp add --type http -H "Authorization: Bearer ${PLACEHOLDER}" mindthread ${OFFICIAL_URL}`,
   },
   {
     id: "other",
@@ -85,7 +92,7 @@ export function setupText(c: Client, platform: string = process.platform): strin
   if (c.key) {
     out.push(`${c.signIn ? "Option 2: use an API key\n" : ""}${c.key(platform)}`);
     out.push(`Replace ${PLACEHOLDER} with your key. Get one here: ${KEY_PAGE}\n`
-      + (c.id === "claude-code" ? "" : "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n")
+      + (c.id === "claude-code" || c.id === "antigravity" ? "" : "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n")
       + "To practise first, use a test key (mt_test_...): nothing reaches Threads, and drafts are placeholder text.");
   }
   out.push(`${c.key ? "Restart the client" : "Open a new chat"}, then ask it: "List my MindThread accounts."`);

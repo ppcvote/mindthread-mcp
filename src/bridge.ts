@@ -29,7 +29,7 @@ type Message = { jsonrpc?: string; id?: Id; method?: string; result?: unknown; e
 /** Opens the API key page; signs the user in first when needed */
 export const KEY_PAGE = "https://mindthread.tw/login?next=/settings/developers";
 export const NO_KEY_HINT =
-  "MINDTHREAD_API_KEY is not set. Claude and ChatGPT can sign in instead, without a key: add https://mindthread.tw/api/mcp as a remote server." +
+  "MINDTHREAD_API_KEY is not set. Claude, ChatGPT and Codex can sign in instead, without a key: add https://mindthread.tw/api/mcp as a remote server." +
   " For any other client, add a key to the env of this MCP server in your client config; npx -y mindthread-mcp setup prints that config." +
   " mt_test_ keys are a free sandbox that never changes live data. Create a key: " + KEY_PAGE;
 export const BAD_KEY_HINT =

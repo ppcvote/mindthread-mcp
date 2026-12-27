@@ -18,7 +18,7 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test test/bridge.test.mjs test/setup.test.mjs test/server-json.test.mjs",
+    "test": "npm run build && node --test test/bridge.test.mjs test/setup.test.mjs test/server-json.test.mjs test/readme.test.mjs",
     "test:live": "npm run build && node --test test/live.test.mjs",
     "tools-table": "node scripts/tools-table.mjs",
     "prepublishOnly": "npm test && npm run test:live"

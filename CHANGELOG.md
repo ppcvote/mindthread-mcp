@@ -2,8 +2,8 @@
 
 ## 0.3.0 (December 2026)
 
-- New command `npx -y mindthread-mcp setup`: pick your client and get a config to paste, for Claude Code, Claude Desktop and claude.ai, ChatGPT, Cursor, VS Code, Codex, Gemini CLI and any other client (`setup cursor` for one, `setup all` for every one). It only prints: it changes no file, sends nothing, and shows a placeholder even when `MINDTHREAD_API_KEY` is set.
-- The messages for a missing, rejected or badly pasted key link straight to the API key page (`https://mindthread.tw/login?next=/settings/developers`, which signs you in first), instead of the general settings page. The missing-key message also says that Claude and ChatGPT can sign in without a key.
+- New command `npx -y mindthread-mcp setup`: pick your client and get a config to paste, for Claude Code, Claude Desktop and claude.ai, ChatGPT, Cursor, VS Code, Codex, Gemini CLI, Antigravity CLI and any other client (`setup cursor` for one, `setup all` for every one). It only prints: it changes no file, sends nothing, and shows a placeholder even when `MINDTHREAD_API_KEY` is set.
+- The messages for a missing, rejected or badly pasted key link straight to the API key page (`https://mindthread.tw/login?next=/settings/developers`, which signs you in first), instead of the general settings page. The missing-key message also says that Claude, ChatGPT and Codex can sign in without a key.
 - Started by hand in a terminal, the bridge says that it is waiting for an MCP client and points to `setup`, instead of sitting silent.
 - The official MCP Registry entry is now `io.github.ppcvote/mindthread-threads-scheduler`, so that a search for "threads" or "scheduler" finds it (the registry searches names only). It is the same server; the old entry `io.github.ppcvote/mindthread` will be marked deprecated.
 - The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the server answered with a redirect, to which host (host only, no path or query), and that `MINDTHREAD_MCP_URL` should be set to the correct address, `https://mindthread.tw/api/mcp`. A `www.` address such as `https://www.mindthread.tw/api/mcp` is redirected by the server, so it needs that change.
@@ -21,7 +21,7 @@
 - A second answer for the same id, in a batch or in an SSE stream, is ignored (the first one wins), so the client never gets two responses to one request.
 - When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
 - A response body that stalls longer than the timeout is reported as not complete in time on Node.js 18.17 too, where it was reported as a closed connection.
-- README: the VS Code section uses `~/.copilot/mcp-config.json`, because VS Code is retiring `.vscode/mcp.json` for Copilot, and says that drafts made with a test key are placeholder text.
+- README: the first command connects without an API key. Install buttons for Cursor and VS Code, setup for ChatGPT, Codex, Gemini CLI, Antigravity CLI and Meta Muse, `~/.copilot/mcp-config.json` for Copilot sessions in VS Code, and a plain warning that drafts from a test key are placeholder text. `test/readme.test.mjs` checks the buttons.
 - README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`).
 - README: a Build and test from source section, and a note that a key goes to `MINDTHREAD_MCP_URL` when you set it.
 
