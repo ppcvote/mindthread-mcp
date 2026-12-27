@@ -85,7 +85,7 @@ export function setupText(c: Client, platform: string = process.platform): strin
   if (c.key) {
     out.push(`${c.signIn ? "Option 2: use an API key\n" : ""}${c.key(platform)}`);
     out.push(`Replace ${PLACEHOLDER} with your key. Get one here: ${KEY_PAGE}\n`
-      + "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n"
+      + (c.id === "claude-code" ? "" : "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n")
       + "To practise first, use a test key (mt_test_…): nothing reaches Threads, and drafts are placeholder text.");
   }
   out.push(`${c.key ? "Restart the client" : "Open a new chat"}, then ask it: "List my MindThread accounts."`);

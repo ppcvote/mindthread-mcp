@@ -24,7 +24,7 @@ claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --heade
 ## Three-minute setup
 
 **1. Get an API key.** Sign up at [mindthread.tw](https://mindthread.tw), connect a Threads account, then create a key on the [API key page](https://mindthread.tw/login?next=/settings/developers).
-Start with a **test key** (`mt_test_…`): reads show your real data, writes are simulated and nothing reaches Threads. Switch to a live key (`mt_live_…`) when you are ready.
+Start with a **test key** (`mt_test_…`): reads show your real data, writes are simulated and nothing reaches Threads. Drafts from `generate_posts` are placeholder text with a test key. Switch to a live key (`mt_live_…`) when you are ready.
 Every plan includes API access (October 2026: free plan 50 calls a day per live key; test keys share a 500-a-day sandbox). Current limits: [mindthread.tw/developers](https://mindthread.tw/developers).
 
 **2. Add MindThread to your client** (pick yours below).
@@ -57,7 +57,7 @@ claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --heade
 # Remote, signing in with your MindThread account instead of a key (run /mcp in Claude Code to log in)
 claude mcp add --transport http mindthread https://mindthread.tw/api/mcp
 
-# Local stdio
+# Local stdio (in Windows PowerShell, type "--" with the quotes)
 claude mcp add mindthread --env MINDTHREAD_API_KEY=mt_live_your_key -- npx -y mindthread-mcp
 ```
 
@@ -97,24 +97,24 @@ Without editing files: **Settings → Connectors → Add custom connector**, URL
 
 Or the stdio form: `"command": "npx", "args": ["-y", "mindthread-mcp"], "env": { "MINDTHREAD_API_KEY": "mt_live_your_key" }`.
 
-### VS Code (GitHub Copilot agent mode)
+### VS Code (GitHub Copilot)
 
-`.vscode/mcp.json`, which asks for the key once and stores it securely:
+`~/.copilot/mcp-config.json` (keep this file private, it holds your key):
 
 ```json
 {
-  "inputs": [
-    { "type": "promptString", "id": "mindthread-key", "description": "MindThread API key", "password": true }
-  ],
-  "servers": {
+  "mcpServers": {
     "mindthread": {
       "type": "http",
       "url": "https://mindthread.tw/api/mcp",
-      "headers": { "Authorization": "Bearer ${input:mindthread-key}" }
+      "headers": { "Authorization": "Bearer mt_live_your_key" },
+      "tools": ["*"]
     }
   }
 }
 ```
+
+Or print the stdio form with `npx -y mindthread-mcp setup vscode`.
 
 ### Any other MCP client
 
@@ -244,7 +244,7 @@ MindThread 是給 AI agent 用的 Threads 排程器。接上之後，Claude、Cu
 
 三分鐘上手：
 
-1. 到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立金鑰。建議先用測試金鑰（`mt_test_` 開頭）：讀取的是真資料，寫入只模擬、不會發到 Threads。
+1. 到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立金鑰。建議先用測試金鑰（`mt_test_` 開頭）：讀取的是真資料，寫入只模擬、不會發到 Threads，AI 生成的草稿也是示範文字。
 2. 把 MindThread 加進你的工具，例如 Claude Code：
    ```bash
    claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_你的金鑰"

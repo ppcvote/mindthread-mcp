@@ -7,7 +7,6 @@
  *   MINDTHREAD_API_KEY  mt_live_… or mt_test_… key (https://mindthread.tw/login?next=/settings/developers)
  *   MINDTHREAD_MCP_URL  override the endpoint (default https://mindthread.tw/api/mcp)
  */
-import { writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { createBridge, isPrintableKey, KEY_FORMAT_HINT, KEY_PAGE } from "./bridge.js";
@@ -47,7 +46,11 @@ if (arg === "setup") {
       q.question(question, (a) => { answer = a; q.close(); });
     })
     : undefined;
-  process.exit(await runSetup(process.argv.slice(3), { out: (t) => writeSync(1, t + "\n"), err: (t) => writeSync(2, t + "\n"), ask }));
+  const code = await runSetup(process.argv.slice(3), { out: (t) => process.stdout.write(t + "\n"), err: (t) => process.stderr.write(t + "\n"), ask });
+  // Flush before exiting. Not writeSync: it garbles non-ASCII characters in Windows consoles
+  await new Promise<void>((r) => process.stdout.write("", () => r()));
+  await new Promise<void>((r) => process.stderr.write("", () => r()));
+  process.exit(code);
 }
 
 const log = (m: string) => process.stderr.write(`[mindthread-mcp] ${m}\n`);
