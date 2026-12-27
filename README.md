@@ -23,7 +23,7 @@ claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --heade
 
 ## Three-minute setup
 
-**1. Get an API key.** Sign up at [mindthread.tw](https://mindthread.tw), connect a Threads account, then open **Settings → API keys** and create a key.
+**1. Get an API key.** Sign up at [mindthread.tw](https://mindthread.tw), connect a Threads account, then create a key on the [API key page](https://mindthread.tw/login?next=/settings/developers).
 Start with a **test key** (`mt_test_…`): reads show your real data, writes are simulated and nothing reaches Threads. Switch to a live key (`mt_live_…`) when you are ready.
 Every plan includes API access (October 2026: free plan 50 calls a day per live key; test keys share a 500-a-day sandbox). Current limits: [mindthread.tw/developers](https://mindthread.tw/developers).
 
@@ -42,7 +42,11 @@ There are two ways to connect, and both reach the same server:
 - **Remote (recommended)**: point the client at `https://mindthread.tw/api/mcp`. Nothing to install.
 - **Local stdio**: run this package with `npx -y mindthread-mcp`. Use it for clients that only start servers with a command. It forwards every message to the same endpoint, so the tools are always identical.
 
-> Version note: `npx -y mindthread-mcp` runs the version on npm, which is currently 0.2.0. This README describes the code in this repository (0.2.1 plus the changes listed under Unreleased in [CHANGELOG.md](CHANGELOG.md)), which is not published yet. The tools are the same on both because they come from the hosted server. What 0.2.0 does not have: holding tool calls locally after a daily rate limit (`held_locally`), so each further call still reaches MindThread and gets 429; and the Unreleased fixes (the startup log shows only the key type and length, a hold also covers batches, error messages name only the endpoint's host). To run this repository's code instead, see [Build and test from source](#build-and-test-from-source).
+Not sure what to paste? This prints the config for your client and changes no file:
+
+```bash
+npx -y mindthread-mcp setup
+```
 
 ### Claude Code
 
@@ -191,7 +195,7 @@ This table was last generated on 2026-12-18 (43 tools). Your client's `tools/lis
 - **Content rules run in code.** `enforce: "block"` makes the server refuse a post that breaks the rules, whatever the model wrote.
 - **Kill switch.** `disable_this_key` permanently disables the key in use. You can also revoke keys and connections in Settings.
 - **Official API only.** Posting and replies go through Meta's official Threads API. MindThread never asks for your Threads password.
-- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`, or to the endpoint in `MINDTHREAD_MCP_URL` if you set one. When that endpoint is not `mindthread.tw` or this machine, the first log line says so: `MINDTHREAD_API_KEY will be sent to <host>`. It is never printed: logs show only its type and length (for example `key: mt_live_ type, N characters`). 0.2.0 on npm shows the first 8 and last 4 characters instead.
+- **Your key stays local.** In stdio mode the key is read from the `MINDTHREAD_API_KEY` environment variable and sent only to `mindthread.tw`, or to the endpoint in `MINDTHREAD_MCP_URL` if you set one. When that endpoint is not `mindthread.tw` or this machine, the first log line says so: `MINDTHREAD_API_KEY will be sent to <host>`. It is never printed: logs show only its type and length (for example `key: mt_live_ type, N characters`). Version 0.2.0 printed the first 8 and last 4 characters, so update if you still run it.
 
 ## Configuration
 
@@ -204,11 +208,11 @@ Requires Node.js 18.17 or newer. No runtime dependencies.
 
 ## Troubleshooting
 
-- **"MINDTHREAD_API_KEY is not set"**: add the key to the `env` block of this server in your client config, then restart the client.
-- **"MindThread rejected the key"**: the key is wrong, revoked or disabled. Create a new one in Settings → API keys.
+- **"MINDTHREAD_API_KEY is not set"**: create a key on the [API key page](https://mindthread.tw/login?next=/settings/developers), add it to the `env` block of this server in your client config (`npx -y mindthread-mcp setup` prints it), then restart the client.
+- **"MindThread rejected the key"**: the key is wrong, revoked or disabled. Create a new one on the [API key page](https://mindthread.tw/login?next=/settings/developers).
 - **`approval_required`**: working as intended. Open the link the agent shows you, confirm, and the post goes out.
 - **`insufficient_scope`**: that permission is set to `deny` for this key. The error's `fix` field names the setting to change.
-- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge (0.2.1 and later) holds tool calls until the reset (00:00 Asia/Taipei) and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through. 0.2.1 (not on npm yet) holds only single calls: a `tools/call` inside a JSON-RPC batch is still sent. Holding calls inside a batch too is in this repository (Unreleased), not yet on npm.
+- **`rate_limit_exceeded`**: daily or per-minute limit reached; the error says when it resets. Every tool call counts against the key's daily quota, polls included (`list_events`, `list_pending_replies`): on the free plan (50 calls a day) poll every 30 minutes or slower, or use a webhook. After a daily limit the bridge holds tool calls, single or in a batch, until the reset (00:00 Asia/Taipei) and answers them itself with the same error (`held_locally: true`), so an agent loop cannot keep hitting MindThread; `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` still go through.
 - **"MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII"**: the key was pasted with a space, a full-width character or a placeholder. Copy it again from Settings → API keys.
 - **"Cannot reach MindThread at <host>"**: the network or `MINDTHREAD_MCP_URL`. The message names only the host; the startup log line shows the endpoint without any query.
 - **"MindThread at <host> answered HTTP 308, a redirect to <other host>"**: the server was reached, but the address in `MINDTHREAD_MCP_URL` is not the one it serves. The bridge never follows a redirect (it would resend your tool arguments to the new address), so nothing was sent there. The usual cause is a `www.` address such as `https://www.mindthread.tw/api/mcp`. Set `MINDTHREAD_MCP_URL` to `https://mindthread.tw/api/mcp`, or remove the variable (that address is the default), and restart your MCP client.
@@ -240,12 +244,12 @@ MindThread 是給 AI agent 用的 Threads 排程器。接上之後，Claude、Cu
 
 三分鐘上手：
 
-1. 到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，在「設定 → API 金鑰」建立金鑰。建議先用測試金鑰（`mt_test_` 開頭）：讀取的是真資料，寫入只模擬、不會發到 Threads。
+1. 到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立金鑰。建議先用測試金鑰（`mt_test_` 開頭）：讀取的是真資料，寫入只模擬、不會發到 Threads。
 2. 把 MindThread 加進你的工具，例如 Claude Code：
    ```bash
    claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_你的金鑰"
    ```
-   Claude Desktop、Cursor、VS Code 的設定見上方 [Client setup](#client-setup)。
+   Claude Desktop、Cursor、VS Code 的設定見上方 [Client setup](#client-setup)，或執行 `npx -y mindthread-mcp setup`，選好工具就印出可以貼上的設定（只印出來，不改你的檔案）。
 3. 對 AI 說：「列出我的 MindThread 帳號，幫我寫一篇介紹我為什麼創業的短文，給我看過之後，排在明天早上 9 點發。」
 
 你保有控制權：每把金鑰的每項權限都能設成「允許」「先問我」「拒絕」。設成「先問我」時，AI 會拿到一個確認連結交給你，你在 mindthread.tw 按下確認才會發出。字數、禁用詞、只能用你列的數字這些內容規則，由伺服器以程式檢查，可以設成直接擋下。

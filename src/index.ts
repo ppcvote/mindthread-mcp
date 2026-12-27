@@ -4,12 +4,14 @@
  * as a local stdio server, for MCP clients that start servers with a command.
  *
  * Env:
- *   MINDTHREAD_API_KEY  mt_live_… or mt_test_… key (Settings → API keys on mindthread.tw)
+ *   MINDTHREAD_API_KEY  mt_live_… or mt_test_… key (https://mindthread.tw/login?next=/settings/developers)
  *   MINDTHREAD_MCP_URL  override the endpoint (default https://mindthread.tw/api/mcp)
  */
+import { writeSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
-import { createBridge, isPrintableKey, KEY_FORMAT_HINT } from "./bridge.js";
+import { createBridge, isPrintableKey, KEY_FORMAT_HINT, KEY_PAGE } from "./bridge.js";
+import { runSetup } from "./setup.js";
 
 const { version } = createRequire(import.meta.url)("../package.json") as { version: string };
 const DEFAULT_URL = "https://mindthread.tw/api/mcp";
@@ -17,11 +19,15 @@ const DEFAULT_URL = "https://mindthread.tw/api/mcp";
 const HELP = `mindthread-mcp ${version}
 Threads scheduler for AI agents: MindThread's MCP server over stdio.
 
-Usage (from an MCP client config):
+Usage:
+  npx -y mindthread-mcp setup            pick your client, get a config to paste (prints only, changes no file)
+  npx -y mindthread-mcp setup cursor     same, for one client (setup all prints every client)
+
+In an MCP client config:
   command: npx   args: ["-y", "mindthread-mcp"]   env: { "MINDTHREAD_API_KEY": "mt_live_..." }
 
 Env:
-  MINDTHREAD_API_KEY   API key from https://mindthread.tw/settings (Settings → API keys)
+  MINDTHREAD_API_KEY   API key from ${KEY_PAGE}
   MINDTHREAD_MCP_URL   endpoint override (default ${DEFAULT_URL})
 
 Clients that speak Streamable HTTP can skip this package and connect to
@@ -30,6 +36,19 @@ ${DEFAULT_URL} directly. Docs: https://github.com/ppcvote/mindthread-mcp`;
 const arg = process.argv[2];
 if (arg === "--help" || arg === "-h") { process.stdout.write(HELP + "\n"); process.exit(0); }
 if (arg === "--version" || arg === "-v") { process.stdout.write(version + "\n"); process.exit(0); }
+
+if (arg === "setup") {
+  // Ask only when a person is at the terminal; an agent or a script gets the list and an example instead
+  const ask = process.stdin.isTTY && process.stdout.isTTY
+    ? (question: string) => new Promise<string>((resolve) => {
+      const q = createInterface({ input: process.stdin, output: process.stdout });
+      let answer = "";
+      q.on("close", () => resolve(answer));
+      q.question(question, (a) => { answer = a; q.close(); });
+    })
+    : undefined;
+  process.exit(await runSetup(process.argv.slice(3), { out: (t) => writeSync(1, t + "\n"), err: (t) => writeSync(2, t + "\n"), ask }));
+}
 
 const log = (m: string) => process.stderr.write(`[mindthread-mcp] ${m}\n`);
 const url = (process.env.MINDTHREAD_MCP_URL || DEFAULT_URL).trim();
@@ -62,6 +81,8 @@ if (apiKey && !isPrintableKey(apiKey)) log(KEY_FORMAT_HINT);
 // Never print any character of the key: only which known prefix it has and its length
 const keyLabel = apiKey ? `key: ${keyType ? `${keyType} type` : "unknown type"}, ${apiKey.length} characters` : "";
 log(`${version} → ${shownUrl} (${apiKey ? keyLabel : "no MINDTHREAD_API_KEY: tool list and playbook only"})`);
+
+if (process.stdin.isTTY) log("Waiting for an MCP client on stdin. To connect a client, press Ctrl+C and run: npx -y mindthread-mcp setup");
 
 const bridge = createBridge({ url, apiKey, version, write: (line) => process.stdout.write(line + "\n"), log });
 const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });

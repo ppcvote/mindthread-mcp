@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (December 2026)
 
+- New command `npx -y mindthread-mcp setup`: pick your client and get a config to paste, for Claude Code, Claude Desktop and claude.ai, ChatGPT, Cursor, VS Code, Codex, Gemini CLI and any other client (`setup cursor` for one, `setup all` for every one). It only prints: it changes no file, sends nothing, and shows a placeholder even when `MINDTHREAD_API_KEY` is set.
+- The messages for a missing, rejected or badly pasted key link straight to the API key page (`https://mindthread.tw/login?next=/settings/developers`, which signs you in first), instead of the general settings page. The missing-key message also says that Claude and ChatGPT can sign in without a key.
+- Started by hand in a terminal, the bridge says that it is waiting for an MCP client and points to `setup`, instead of sitting silent.
 - The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the server answered with a redirect, to which host (host only, no path or query), and that `MINDTHREAD_MCP_URL` should be set to the correct address, `https://mindthread.tw/api/mcp`. A `www.` address such as `https://www.mindthread.tw/api/mcp` is redirected by the server, so it needs that change.
 - An address in `MINDTHREAD_MCP_URL` that contains a user name or password is refused at startup (exit code 2, host only in the log). It could never connect, because the runtime's `fetch` rejects such addresses, and the startup line used to print it as typed. The startup line now shows scheme, host and path only.
 - An invalid `MINDTHREAD_MCP_URL` is reported with its host only, and a user name or password inside the address is hidden in network errors.
@@ -17,10 +20,10 @@
 - A second answer for the same id, in a batch or in an SSE stream, is ignored (the first one wins), so the client never gets two responses to one request.
 - When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
 - Tests: a response body that stalls longer than the timeout is reported as cut off, not complete in time.
-- README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`). The rate-limit note says that 0.2.1 holds only single tool calls and that the hold inside a batch is Unreleased.
-- README: a Build and test from source section, a clearer note on what `npx` gets while npm is behind, a note that the Tools table predates `get_top_posts`, `save_brand_doc` and `get_brand_doc`, and that a key goes to `MINDTHREAD_MCP_URL` when you set it.
+- README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`).
+- README: a Build and test from source section, and a note that a key goes to `MINDTHREAD_MCP_URL` when you set it.
 
-## 0.2.1 (2026-11-02)
+## 0.2.1 (2026-11-02, not published to npm)
 
 - After a daily `rate_limit_exceeded`, the bridge stops sending tool calls until `reset_at` (00:00 Asia/Taipei): each call before then would get 429 again and still be logged. It answers them itself with the same error object (`held_locally: true`, `retry_after_seconds` counting down) and prints one line to stderr. `get_playbook`, `list_formulas`, `get_approval` and `disable_this_key` use no daily quota and still go through; `tools/list` and `initialize` are never held.
 - Every tool call counts against the key's daily quota, polls included; the hosted `list_events` and `list_pending_replies` descriptions now say so (free plan: 50 calls a day, poll every 30 minutes or slower, or use a webhook).

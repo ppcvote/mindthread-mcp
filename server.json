@@ -8,7 +8,7 @@
     "url": "https://github.com/ppcvote/mindthread-mcp",
     "source": "github"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "icons": [
     {
       "src": "https://mindthread.tw/pwa-512x512.png",
@@ -21,14 +21,14 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "mindthread-mcp",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "MINDTHREAD_API_KEY",
-          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/settings under API keys. Needed for any tool that touches your accounts; without it, initialize, tools/list, get_playbook and list_formulas still work.",
+          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/login?next=/settings/developers. Needed for any tool that touches your accounts; without it, initialize, tools/list, get_playbook and list_formulas still work.",
           "isRequired": false,
           "isSecret": true,
           "format": "string"

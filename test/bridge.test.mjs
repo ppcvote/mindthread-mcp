@@ -102,6 +102,8 @@ test("without a key: tools/list works, tools/call gets an actionable 401 message
     assert.ok(byId[2].result.tools.length >= 1);
     assert.equal(byId[3].error.code, -32001);
     assert.match(byId[3].error.message, /MINDTHREAD_API_KEY is not set/);
+    assert.ok(byId[3].error.message.endsWith("https://mindthread.tw/login?next=/settings/developers"), "links straight to the key page");
+    assert.match(byId[3].error.message, /Claude and ChatGPT can sign in instead, without a key/);
     assert.equal(byId[3].error.data.error, "unauthorized", "server data is kept");
     assert.equal(m.calls[0].headers.authorization, undefined);
   } finally { await m.close(); }
@@ -113,6 +115,7 @@ test("a rejected key says so instead of asking for OAuth", async () => {
     const r = await runBridge({ MINDTHREAD_MCP_URL: m.url, MINDTHREAD_API_KEY: FAKE_KEY }, [INIT, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_me", arguments: {} } }]);
     const e = r.messages.find((x) => x.id === 9).error;
     assert.match(e.message, /rejected the key/);
+    assert.ok(e.message.endsWith("https://mindthread.tw/login?next=/settings/developers"), "links straight to the key page");
     assert.equal(e.data.error, "key_disabled");
   } finally { await m.close(); }
 });
