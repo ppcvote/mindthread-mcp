@@ -34,8 +34,8 @@ export const CLIENTS: Client[] = [
   {
     id: "claude-desktop",
     name: "Claude Desktop and claude.ai",
-    signIn: `Settings → Connectors → Add custom connector, paste this address, then sign in:\n\n${OFFICIAL_URL}`,
-    key: (platform) => `Claude Desktop only: Settings → Developer → Edit Config opens claude_desktop_config.json. Paste:\n\n${mcpServers(STDIO)}`
+    signIn: `Settings > Connectors > Add custom connector, paste this address, then sign in:\n\n${OFFICIAL_URL}`,
+    key: (platform) => `Claude Desktop only: Settings > Developer > Edit Config opens claude_desktop_config.json. Paste:\n\n${mcpServers(STDIO)}`
       + (platform === "win32" ? `\n\nIf Claude cannot find npx on Windows, use "command": "cmd" and "args": ["/c", "npx", "-y", "mindthread-mcp"].` : ""),
   },
   {
@@ -86,7 +86,7 @@ export function setupText(c: Client, platform: string = process.platform): strin
     out.push(`${c.signIn ? "Option 2: use an API key\n" : ""}${c.key(platform)}`);
     out.push(`Replace ${PLACEHOLDER} with your key. Get one here: ${KEY_PAGE}\n`
       + (c.id === "claude-code" ? "" : "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n")
-      + "To practise first, use a test key (mt_test_…): nothing reaches Threads, and drafts are placeholder text.");
+      + "To practise first, use a test key (mt_test_...): nothing reaches Threads, and drafts are placeholder text.");
   }
   out.push(`${c.key ? "Restart the client" : "Open a new chat"}, then ask it: "List my MindThread accounts."`);
   return out.join("\n\n");

@@ -20,7 +20,7 @@
 - An answer without `"jsonrpc": "2.0"` (some gateways drop the field) is passed to the client as the answer to its id, with the field added, when it has a `result` or an `error` object with a `code`. It used to be dropped and replaced by a -32603 error. Any other `jsonrpc` value is still dropped. The stderr log counts both cases.
 - A second answer for the same id, in a batch or in an SSE stream, is ignored (the first one wins), so the client never gets two responses to one request.
 - When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
-- Tests: a response body that stalls longer than the timeout is reported as cut off, not complete in time.
+- A response body that stalls longer than the timeout is reported as not complete in time on Node.js 18.17 too, where it was reported as a closed connection.
 - README: the VS Code section uses `~/.copilot/mcp-config.json`, because VS Code is retiring `.vscode/mcp.json` for Copilot, and says that drafts made with a test key are placeholder text.
 - README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`).
 - README: a Build and test from source section, and a note that a key goes to `MINDTHREAD_MCP_URL` when you set it.

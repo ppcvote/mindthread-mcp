@@ -19,6 +19,7 @@ test("every client prints a snippet that starts this package or points at the ho
   for (const c of CLIENTS) for (const platform of ["win32", "linux"]) {
     const text = setupText(c, platform);
     assert.ok(c.signIn || c.key, `${c.id} has a way to connect`);
+    assert.match(text, /^[\x0a\x20-\x7e]+$/, `${c.id} prints ASCII only, so a pipe in a Windows console cannot garble it`);
     if (c.signIn) assert.ok(text.includes(OFFICIAL_URL), `${c.id} shows the address`);
     if (c.key) {
       assert.ok(text.includes("mindthread-mcp") && text.includes("mt_live_your_key") && text.includes(KEY_PAGE), `${c.id} shows package, placeholder and key page`);

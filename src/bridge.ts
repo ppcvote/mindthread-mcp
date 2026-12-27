@@ -194,9 +194,10 @@ export function createBridge(o: BridgeOptions) {
     if (o.apiKey && !isPrintableKey(o.apiKey)) { failAll(-32603, KEY_FORMAT_HINT); return; }
     const host = endpointHost(o.url);
     let res: Response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       // redirect "manual": a followed 307 or 308 would resend the request body (the tool arguments) to another host
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal, redirect: "manual" });
     } catch (e) {
       const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
@@ -217,8 +218,8 @@ export function createBridge(o: BridgeOptions) {
     if (sid) sessionId = sid;
     let text: string;
     try { text = await res.text(); } catch (e) {
-      const timedOut = e instanceof Error && e.name === "TimeoutError";
-      log(`reading the answer failed (HTTP ${res.status}): ${e instanceof Error ? e.name : String(e)}`);
+      const timedOut = signal.aborted; // older Node 18 reports a timeout while reading the body under another name
+      log(`reading the answer failed (HTTP ${res.status}): ${timedOut ? "TimeoutError" : e instanceof Error ? e.name : String(e)}`);
       failAll(-32603, `MindThread answered HTTP ${res.status} but the answer was cut off: ${timedOut ? `not complete within ${Math.round(timeoutMs / 1000)} s` : "the connection closed before the end"}`, { status: res.status });
       return;
     }
