@@ -3,11 +3,22 @@
 [![ppcvote/mindthread-mcp MCP server](https://glama.ai/mcp/servers/ppcvote/mindthread-mcp/badges/score.svg)](https://glama.ai/mcp/servers/ppcvote/mindthread-mcp)
 [![MindThread MCP connector](https://glama.ai/mcp/connectors/io.github.ppcvote/mindthread/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.ppcvote/mindthread)
 
-Let Claude, Cursor or any MCP client write, schedule and publish Threads posts, review drafted replies and read insights for your accounts, through Meta's official Threads API. 40+ tools, a free sandbox key, and permission controls so the agent asks before it posts.
+Connect in one minute, no API key. First sign up at [mindthread.tw](https://mindthread.tw) and connect a Threads account. Then, in your terminal, for Claude Code:
 
 ```bash
-claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_your_key"
+claude mcp add --transport http mindthread https://mindthread.tw/api/mcp
+claude mcp login mindthread
 ```
+
+The second line opens your browser: sign in to MindThread and press **Allow**. (Inside Claude Code you can also run `/mcp`, pick `mindthread` and sign in there.)
+
+**Other apps:** [Claude web and desktop](#claude-web-and-desktop) · [ChatGPT](#chatgpt) · [Codex](#codex) · [Cursor](#cursor) · [VS Code](#vs-code-github-copilot) · [Gemini CLI and Antigravity CLI](#gemini-cli-and-antigravity-cli) · [Meta Muse](#meta-muse) · [anything else](#any-other-mcp-client)
+
+One-click install for editors (these two ask for a [free API key](#api-keys)):
+
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=mindthread&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1pbmR0aHJlYWQtbWNwIl0sImVudiI6eyJNSU5EVEhSRUFEX0FQSV9LRVkiOiJQQVNURV9ZT1VSX0tFWSJ9fQ%3D%3D) [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MindThread-0098FF)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mindthread%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522mindthread-mcp%2522%255D%252C%2522env%2522%253A%257B%2522MINDTHREAD_API_KEY%2522%253A%2522%2524%257Binput%253Amindthread-key%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522type%2522%253A%2522promptString%2522%252C%2522id%2522%253A%2522mindthread-key%2522%252C%2522description%2522%253A%2522MindThread%2520API%2520key%2522%252C%2522password%2522%253Atrue%257D%255D%257D)
+
+MindThread lets Claude, ChatGPT, Cursor or any MCP client write, schedule and publish Threads posts, review drafted replies and read insights for your accounts, through Meta's official Threads API. 40+ tools, and permission controls so the agent asks before it posts.
 
 [繁體中文說明在下方](#繁體中文)
 
@@ -21,45 +32,66 @@ claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --heade
 - **Research and plan** (MindThread API 1.22.0): rank the best posts of an account you connected (`get_top_posts`; the Threads API only returns insights for the authorized user's own posts, so other people's accounts cannot be read) and keep brand, content and content-map documents on MindThread (`save_brand_doc`, `get_brand_doc`, last 20 versions kept).
 - **Stay in control**: every key has per-permission `allow`, `ask` or `deny`. With `ask`, the post waits until you confirm it on mindthread.tw, and the agent gets a link to hand you instead of posting.
 
-## Three-minute setup
+## Your first post
 
-**1. Get an API key.** Sign up at [mindthread.tw](https://mindthread.tw), connect a Threads account, then open **Settings → API keys** and create a key.
-Start with a **test key** (`mt_test_…`): reads show your real data, writes are simulated and nothing reaches Threads. Switch to a live key (`mt_live_…`) when you are ready.
-Every plan includes API access (October 2026: free plan 50 calls a day per live key; test keys share a 500-a-day sandbox). Current limits: [mindthread.tw/developers](https://mindthread.tw/developers).
-
-**2. Add MindThread to your client** (pick yours below).
-
-**3. Ask for your first scheduled post:**
+1. Sign up at [mindthread.tw](https://mindthread.tw) and connect a Threads account.
+2. Connect your app: [find it below](#connect-your-app).
+3. Ask for a post:
 
 > List my MindThread accounts. Then write a short post about why I started my business, show it to me, and schedule it on my account for tomorrow at 9:00 Taipei time.
 
-The agent calls `list_accounts`, `generate_posts`, then `publish` with `publish_at`. Check the result with "show my scheduled posts" (`list_schedules`).
+The agent calls `list_accounts`, `generate_posts`, then `publish` with `publish_at`. With the Standard permission set (the default when you sign in and for a new live key), scheduling waits for you: the agent gives you a link, and the post is scheduled after you confirm it on mindthread.tw. Check the result with "show my scheduled posts" (`list_schedules`).
 
-## Client setup
+## Connect your app
 
-There are two ways to connect, and both reach the same server:
+Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sign in with your MindThread account; the others need an [API key](#api-keys).
 
-- **Remote (recommended)**: point the client at `https://mindthread.tw/api/mcp`. Nothing to install.
-- **Local stdio**: run this package with `npx -y mindthread-mcp`. Use it for clients that only start servers with a command. It forwards every message to the same endpoint, so the tools are always identical.
+| App | How | Sign in or key |
+|-----|-----|----------------|
+| [Claude Code](#claude-code) | two commands | sign in |
+| [Claude web and desktop](#claude-web-and-desktop) | custom connector | sign in |
+| [ChatGPT](#chatgpt) (web) | custom MCP server | sign in |
+| [Codex](#codex) | one command | sign in |
+| [Meta Muse](#meta-muse) | custom connector | sign in |
+| [Cursor](#cursor) | install button | key |
+| [VS Code](#vs-code-github-copilot) | install button | key |
+| [Gemini CLI and Antigravity CLI](#gemini-cli-and-antigravity-cli) | one command | key |
 
-> Version note: `npx -y mindthread-mcp` runs the version on npm, which is currently 0.2.0. This README describes the code in this repository (0.2.1 plus the changes listed under Unreleased in [CHANGELOG.md](CHANGELOG.md)), which is not published yet. The tools are the same on both because they come from the hosted server. What 0.2.0 does not have: holding tool calls locally after a daily rate limit (`held_locally`), so each further call still reaches MindThread and gets 429; and the Unreleased fixes (the startup log shows only the key type and length, a hold also covers batches, error messages name only the endpoint's host). To run this repository's code instead, see [Build and test from source](#build-and-test-from-source).
+### API keys
+
+Skip this if your app signs in. Otherwise open **Settings → API keys** on [mindthread.tw](https://mindthread.tw) and create one:
+
+- **Live key** (`mt_live_…`): real drafts, real schedules, real posts. Generating a draft does not publish it.
+- **Test key** (`mt_test_…`): a safe place to try the calls. Reads show your real data; writes are simulated and nothing reaches Threads. **Drafts from a test key are placeholder text**, such as `[TEST] Generated content #1 for topic: "coffee"`, not AI writing. To see what MindThread really writes, use a live key or sign in.
+
+Every plan includes API access (October 2026: free plan 50 calls a day per live key; test keys share a 500-a-day sandbox). Current limits: [mindthread.tw/developers](https://mindthread.tw/developers).
+
+In the examples below, replace `mt_live_your_key` with your key.
 
 ### Claude Code
 
 ```bash
-# Remote, with an API key
-claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_your_key"
-
-# Remote, signing in with your MindThread account instead of a key (run /mcp in Claude Code to log in)
 claude mcp add --transport http mindthread https://mindthread.tw/api/mcp
-
-# Local stdio
-claude mcp add mindthread --env MINDTHREAD_API_KEY=mt_live_your_key -- npx -y mindthread-mcp
+claude mcp login mindthread
 ```
 
-### Claude Desktop
+This adds MindThread to the current project. Put `--scope user` after `add` to have it in every project. With an API key instead of signing in:
 
-Edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
+```bash
+claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_your_key"
+```
+
+Reference: [Claude Code MCP docs](https://code.claude.com/docs/en/mcp).
+
+### Claude web and desktop
+
+1. Open [Connectors](https://claude.ai/customize/connectors) and choose **Add → Add custom connector**.
+2. Enter `https://mindthread.tw/api/mcp`, press **Continue**, then **Add**.
+3. Sign in to MindThread and press **Allow**.
+
+Custom connectors work on every Claude plan; the Free plan is limited to one. On Team and Enterprise, an owner adds the connector first, then each member presses **Connect**. Reference: [Claude Help Center](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp).
+
+To run it locally in Claude Desktop with a key instead, edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
 
 ```json
 {
@@ -74,11 +106,46 @@ Edit `claude_desktop_config.json` (Settings → Developer → Edit Config):
 ```
 
 On Windows, if Claude cannot find `npx`, use `"command": "cmd"` and `"args": ["/c", "npx", "-y", "mindthread-mcp"]`.
-Without editing files: **Settings → Connectors → Add custom connector**, URL `https://mindthread.tw/api/mcp`, then sign in with your MindThread account (on Claude plans that offer custom connectors).
+
+### ChatGPT
+
+On the web (custom MCP servers cannot be added on mobile):
+
+1. Open [ChatGPT Plugins](https://chatgpt.com/plugins), select the plus button, then **Add custom MCP server**.
+2. Name it `MindThread` and enter `https://mindthread.tw/api/mcp` as the server URL.
+3. Choose **OAuth** for authentication. Leave the client ID and secret empty.
+4. Read the risk warning, select **I understand and want to continue**, then **Create as a plugin**.
+5. Install the plugin, sign in to MindThread and press **Allow**. In a new chat, type `@` and pick MindThread.
+
+Not every ChatGPT account can add one: OpenAI lists Business, Enterprise and Edu, where admins control who may do it. Reference: [OpenAI's guide](https://developers.openai.com/api/docs/guides/custom-mcp-server) and [availability](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
+
+### Codex
+
+```bash
+codex mcp add mindthread --url https://mindthread.tw/api/mcp
+```
+
+Codex detects the sign-in and opens your browser: sign in to MindThread and press **Allow**. The page says `chatgpt.com` wants to connect, and names the app as Codex: that is the one you just started. To sign in later, run `codex mcp login mindthread`. The Codex CLI, its IDE extension and the ChatGPT desktop app share this setup.
+
+If the sign-in does not go through, update Codex (older versions use a callback address MindThread does not accept), or use a key:
+
+```bash
+codex mcp add mindthread --env MINDTHREAD_API_KEY=mt_live_your_key -- npx -y mindthread-mcp
+```
+
+Reference: [Codex MCP docs](https://developers.openai.com/codex/mcp).
+
+### Meta Muse
+
+Ask Muse to create a custom connector for `https://mindthread.tw/api/mcp` with OAuth sign-in. If it asks for a client ID, enter `meta-muse` (there is no secret). Then open the MindThread sign-in link Muse gives you and press **Allow**. Muse connections are read only by default. To write or schedule, ask Muse to reconnect with write access, then tick **Also allow writing** on the MindThread page. Steps: [mindthread.tw/developers#muse-oauth](https://mindthread.tw/developers#muse-oauth).
 
 ### Cursor
 
-`~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+[![Add to Cursor](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/en/install-mcp?name=mindthread&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm1pbmR0aHJlYWQtbWNwIl0sImVudiI6eyJNSU5EVEhSRUFEX0FQSV9LRVkiOiJQQVNURV9ZT1VSX0tFWSJ9fQ%3D%3D)
+
+The button opens Cursor and shows the server before installing it. Replace `PASTE_YOUR_KEY` with your [API key](#api-keys), there or afterwards in `~/.cursor/mcp.json`. The button uses the local package, so it needs Node.js 18.17 or newer.
+
+Without Node.js, put this in `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
 
 ```json
 {
@@ -91,11 +158,15 @@ Without editing files: **Settings → Connectors → Add custom connector**, URL
 }
 ```
 
-Or the stdio form: `"command": "npx", "args": ["-y", "mindthread-mcp"], "env": { "MINDTHREAD_API_KEY": "mt_live_your_key" }`.
+Signing in without a key is not available in Cursor yet. Reference: [Cursor MCP docs](https://cursor.com/docs/context/mcp) (they now use the name Grok Build).
 
-### VS Code (GitHub Copilot agent mode)
+### VS Code (GitHub Copilot)
 
-`.vscode/mcp.json`, which asks for the key once and stores it securely:
+[![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MindThread-0098FF)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mindthread%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522npx%2522%252C%2522args%2522%253A%255B%2522-y%2522%252C%2522mindthread-mcp%2522%255D%252C%2522env%2522%253A%257B%2522MINDTHREAD_API_KEY%2522%253A%2522%2524%257Binput%253Amindthread-key%257D%2522%257D%252C%2522inputs%2522%253A%255B%257B%2522type%2522%253A%2522promptString%2522%252C%2522id%2522%253A%2522mindthread-key%2522%252C%2522description%2522%253A%2522MindThread%2520API%2520key%2522%252C%2522password%2522%253Atrue%257D%255D%257D)
+
+The button opens VS Code and shows the server before installing it. VS Code then asks for your [API key](#api-keys). The button uses the local package, so it needs Node.js 18.17 or newer.
+
+Without Node.js, put this in `.vscode/mcp.json`. It asks for the key too:
 
 ```json
 {
@@ -112,10 +183,24 @@ Or the stdio form: `"command": "npx", "args": ["-y", "mindthread-mcp"], "env": {
 }
 ```
 
+Signing in without a key is not available in VS Code yet. Reference: [VS Code MCP docs](https://code.visualstudio.com/docs/agent-customization/mcp-servers).
+
+### Gemini CLI and Antigravity CLI
+
+```bash
+# Gemini CLI
+gemini mcp add --scope user --transport http --header "Authorization: Bearer mt_live_your_key" mindthread https://mindthread.tw/api/mcp
+
+# Antigravity CLI
+agy mcp add --type http -H "Authorization: Bearer mt_live_your_key" mindthread https://mindthread.tw/api/mcp
+```
+
+Google moved free, AI Pro and AI Ultra accounts from Gemini CLI to Antigravity CLI in June 2026, so use the second line if you are on one of those. Check with `gemini mcp list` or `agy mcp list`. Signing in without a key is not available in either yet. Reference: [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) and [Antigravity](https://antigravity.google/docs/mcp) MCP docs.
+
 ### Any other MCP client
 
 - Streamable HTTP: `https://mindthread.tw/api/mcp`, header `Authorization: Bearer <key>` (also accepted as `X-API-Key`).
-- stdio: command `npx`, args `-y mindthread-mcp`, env `MINDTHREAD_API_KEY`.
+- stdio, for clients that only start servers with a command: command `npx`, args `-y mindthread-mcp`, env `MINDTHREAD_API_KEY`. This package forwards every message to the same endpoint, so the tools are identical.
 
 Without a key, `initialize`, `tools/list`, `get_playbook` and `list_formulas` still work, so you can look around first.
 
@@ -187,7 +272,7 @@ This table was last generated on 2026-12-18 (43 tools). Your client's `tools/lis
 ## Safety and control
 
 - **Permissions per key.** Each permission (read, write drafts, schedule, publish now, send replies, turn cloud patrol on, connect accounts, loosen guardrails, webhooks) is `allow`, `ask` or `deny`, set in Settings → API keys. `ask` means the agent receives `approval_required` with a link for you; the action runs only after you confirm on mindthread.tw.
-- **Things only you do on the website.** Undoing a guardrail change is always yours. Turning cloud patrol on is never granted to an OAuth connection (Claude, ChatGPT), and an API key needs that permission set explicitly.
+- **Things only you do on the website.** Undoing a guardrail change is always yours. Turning cloud patrol on is never granted to a connection that signs in (Claude, ChatGPT, Codex, Muse), and an API key needs that permission set explicitly.
 - **Content rules run in code.** `enforce: "block"` makes the server refuse a post that breaks the rules, whatever the model wrote.
 - **Kill switch.** `disable_this_key` permanently disables the key in use. You can also revoke keys and connections in Settings.
 - **Official API only.** Posting and replies go through Meta's official Threads API. MindThread never asks for your Threads password.
@@ -229,6 +314,10 @@ npm test        # builds, then runs the offline tests against a local mock serve
 
 To use your build in a client, replace `npx -y mindthread-mcp` with `node /path/to/mindthread-mcp/dist/index.js`, for example `"command": "node", "args": ["/path/to/mindthread-mcp/dist/index.js"]`.
 
+## Versions
+
+`npx -y mindthread-mcp` runs the version on npm, which is currently 0.2.0. This README describes the code in this repository (0.2.1 plus the changes listed under Unreleased in [CHANGELOG.md](CHANGELOG.md)), which is not published yet. The tools are the same on both because they come from the hosted server. What 0.2.0 does not have: holding tool calls locally after a daily rate limit (`held_locally`), so each further call still reaches MindThread and gets 429; and the Unreleased fixes (the startup log shows only the key type and length, a hold also covers batches, error messages name only the endpoint's host). To run this repository's code instead, see [Build and test from source](#build-and-test-from-source).
+
 ## Also available
 
 - **CLI** for scripts and agents that prefer shell commands: [mindthread-cli](https://github.com/ppcvote/mindthread-cli) (`npx mindthread-cli`).
@@ -236,17 +325,29 @@ To use your build in a client, replace `npx -y mindthread-mcp` with `node /path/
 
 ## 繁體中文
 
-MindThread 是給 AI agent 用的 Threads 排程器。接上之後，Claude、Cursor 或任何支援 MCP 的工具，都能替你的 Threads 帳號寫文、排程、發文（文字、單圖、輪播、影片）、審核雲端海巡的回覆草稿、看觀看與互動數據。全程走 Meta 官方 Threads API，不需要你的 Threads 密碼。
+MindThread 是給 AI agent 用的 Threads 排程器。接上之後，Claude、ChatGPT、Cursor 或任何支援 MCP 的工具，都能替你的 Threads 帳號寫文、排程、發文（文字、單圖、輪播、影片）、審核雲端海巡的回覆草稿、看觀看與互動數據。全程走 Meta 官方 Threads API，不需要你的 Threads 密碼。
 
-三分鐘上手：
+一分鐘接上，不用金鑰。先到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，然後打開終端機，貼這兩行接上 Claude Code：
 
-1. 到 [mindthread.tw](https://mindthread.tw) 註冊並連接 Threads 帳號，在「設定 → API 金鑰」建立金鑰。建議先用測試金鑰（`mt_test_` 開頭）：讀取的是真資料，寫入只模擬、不會發到 Threads。
-2. 把 MindThread 加進你的工具，例如 Claude Code：
-   ```bash
-   claude mcp add --transport http mindthread https://mindthread.tw/api/mcp --header "Authorization: Bearer mt_live_你的金鑰"
-   ```
-   Claude Desktop、Cursor、VS Code 的設定見上方 [Client setup](#client-setup)。
-3. 對 AI 說：「列出我的 MindThread 帳號，幫我寫一篇介紹我為什麼創業的短文，給我看過之後，排在明天早上 9 點發。」
+```bash
+claude mcp add --transport http mindthread https://mindthread.tw/api/mcp
+claude mcp login mindthread
+```
+
+第二行會打開瀏覽器，登入 MindThread、按「允許」就接好了。
+
+其他工具：
+
+- **不用金鑰，登入就能接**：[Claude 網頁版與桌面版](#claude-web-and-desktop)、[ChatGPT 網頁版](#chatgpt)（要看你的方案能不能新增自訂 MCP 伺服器）、[Meta Muse](#meta-muse)（預設只能讀；要寫文排程，請 Muse 重新連線並申請寫入權限，再勾「也允許寫入」），還有 Codex：
+  ```bash
+  codex mcp add mindthread --url https://mindthread.tw/api/mcp
+  ```
+  瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
+- **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli) 是一行指令。金鑰在 MindThread 的「設定 → API 金鑰」建立。
+
+金鑰有兩種。正式金鑰（`mt_live_` 開頭）的草稿、排程、發文都是真的；只產生草稿不會發布。測試金鑰（`mt_test_` 開頭）讀到的是真資料，寫入只模擬、不會發到 Threads，**寫出來的草稿是假文字**，像 `[TEST] Generated content #1 for topic: "咖啡"`。想看 MindThread 真的會怎麼寫，請用正式金鑰，或直接登入。
+
+接好之後，對 AI 說：「列出我的 MindThread 帳號，幫我寫一篇介紹我為什麼創業的短文，給我看過之後，排在明天早上 9 點發。」權限是「標準」的話（登入接上和新建的正式金鑰預設都是），排程前會先給你一個確認連結，你按了才會排。
 
 你保有控制權：每把金鑰的每項權限都能設成「允許」「先問我」「拒絕」。設成「先問我」時，AI 會拿到一個確認連結交給你，你在 mindthread.tw 按下確認才會發出。字數、禁用詞、只能用你列的數字這些內容規則，由伺服器以程式檢查，可以設成直接擋下。
 
