@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- README: the first command connects without an API key. Install buttons for Cursor and VS Code, setup for ChatGPT, Codex, Gemini CLI, Antigravity CLI and Meta Muse, and a plain warning that drafts from a test key are placeholder text. `test/readme.test.mjs` checks the buttons.
 - The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the server answered with a redirect, to which host (host only, no path or query), and that `MINDTHREAD_MCP_URL` should be set to the correct address, `https://mindthread.tw/api/mcp`. A `www.` address such as `https://www.mindthread.tw/api/mcp` is redirected by the server, so it needs that change.
 - An address in `MINDTHREAD_MCP_URL` that contains a user name or password is refused at startup (exit code 2, host only in the log). It could never connect, because the runtime's `fetch` rejects such addresses, and the startup line used to print it as typed. The startup line now shows scheme, host and path only.
 - An invalid `MINDTHREAD_MCP_URL` is reported with its host only, and a user name or password inside the address is hidden in network errors.
