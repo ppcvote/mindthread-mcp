@@ -438,11 +438,11 @@ claude mcp login mindthread
   ```
   瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
 - **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Cline](#cline) 是貼一段設定，[Gemini CLI](#gemini-cli-and-antigravity-cli) 一行裝好擴充（指令在下面），[Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
-- **Gemini CLI**（電腦要有 `git`）：
+- **Gemini CLI**（電腦要有 `git`）：如果你的 Google 帳號是免費版、AI Pro 或 AI Ultra，Google 已經把它移到 Antigravity CLI，請改用 [Antigravity CLI 的指令](#gemini-cli-and-antigravity-cli)。
   ```bash
   gemini extensions install https://github.com/ppcvote/mindthread-mcp
   ```
-  它會先請你確認，再問你要金鑰，貼上按 Enter 就好，畫面不會顯示。裝好後打開 `gemini`，問「列出我的 MindThread 帳號」，看到自己的 Threads 帳號才算接上。金鑰貼錯就執行 `gemini extensions config mindthread MINDTHREAD_API_KEY` 重填，再重開 Gemini CLI。免費、AI Pro、AI Ultra 帳號已經被 Google 移到 Antigravity CLI，請改用 [Antigravity CLI 的指令](#gemini-cli-and-antigravity-cli)。
+  它會先請你確認，再問你要金鑰，貼上按 Enter 就好，畫面不會顯示。裝好後打開 `gemini`，問「列出我的 MindThread 帳號」，看到自己的 Threads 帳號才算接上。金鑰貼錯就執行 `gemini extensions config mindthread MINDTHREAD_API_KEY` 重填，再重開 Gemini CLI。
 - **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（Cline、OpenCode 和 n8n 不在清單裡，照上面的連結做）。
 
 **怎麼確認真的接上**：問它「列出我的 MindThread 帳號」，回答裡要有你自己的 Threads 帳號。只看到「Connected」或一排工具不算，因為沒有金鑰、金鑰貼錯，MindThread 也會列出工具。看到 `Unauthorized`、`MindThread rejected the key` 或 `MINDTHREAD_API_KEY is not set`，就是金鑰沒帶到、貼錯，或還沒登入。
