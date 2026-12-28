@@ -12,7 +12,7 @@ claude mcp login mindthread
 
 The second line opens your browser: sign in to MindThread and press **Allow**. (Inside Claude Code you can also run `/mcp`, pick `mindthread` and sign in there.)
 
-**Other apps:** [Claude web and desktop](#claude-web-and-desktop) · [ChatGPT](#chatgpt) · [Codex](#codex) · [Cursor](#cursor) · [VS Code](#vs-code-github-copilot) · [Gemini CLI and Antigravity CLI](#gemini-cli-and-antigravity-cli) · [Meta Muse](#meta-muse) · [anything else](#any-other-mcp-client)
+**Other apps:** [Claude web and desktop](#claude-web-and-desktop) · [ChatGPT](#chatgpt) · [Codex](#codex) · [Cursor](#cursor) · [VS Code](#vs-code-github-copilot) · [Cline](#cline) · [Gemini CLI and Antigravity CLI](#gemini-cli-and-antigravity-cli) · [Meta Muse](#meta-muse) · [anything else](#any-other-mcp-client)
 
 One-click install for editors (these two ask for a [free API key](#api-keys)):
 
@@ -44,7 +44,7 @@ The agent calls `list_accounts`, `generate_posts`, then `publish` with `publish_
 
 ## Connect your app
 
-Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sign in with your MindThread account; the others need an [API key](#api-keys). `npx -y mindthread-mcp setup` prints the config for most of these apps and changes no file (for OpenCode and n8n, use the sections below).
+Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sign in with your MindThread account; the others need an [API key](#api-keys). `npx -y mindthread-mcp setup` prints the config for most of these apps and changes no file (for Cline, OpenCode and n8n, use the sections below).
 
 | App | How | Sign in or key |
 |-----|-----|----------------|
@@ -55,6 +55,7 @@ Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sig
 | [Meta Muse](#meta-muse) | custom connector | sign in |
 | [Cursor](#cursor) | install button | key |
 | [VS Code](#vs-code-github-copilot) | install button | key |
+| [Cline](#cline) | settings file | key |
 | [Gemini CLI and Antigravity CLI](#gemini-cli-and-antigravity-cli) | one command | key |
 | [OpenCode](#opencode) | one command | key |
 | [n8n](#n8n) | MCP Client node | key |
@@ -193,6 +194,38 @@ Older guides use `.vscode/mcp.json` with a prompt for the key (`${input:…}`). 
 
 Signing in without a key is not available in VS Code yet. Reference: [VS Code MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
 
+### Cline
+
+In the editor, click the **MCP Servers** icon in the Cline panel, open **Configure**, then **Configure MCP Servers**. In the Cline CLI, the file is `~/.cline/data/settings/cline_mcp_settings.json`. Add `mindthread` next to any server already there:
+
+```json
+{
+  "mcpServers": {
+    "mindthread": {
+      "command": "npx",
+      "args": ["-y", "mindthread-mcp"],
+      "env": { "MINDTHREAD_API_KEY": "mt_live_your_key" }
+    }
+  }
+}
+```
+
+Replace `mt_live_your_key` with your [API key](#api-keys). This needs Node.js 18.17 or newer. Without Node.js, use the hosted address and keep the `type` line, because Cline treats an address without it as the older SSE transport, which MindThread does not serve:
+
+```json
+{
+  "mcpServers": {
+    "mindthread": {
+      "type": "streamableHttp",
+      "url": "https://mindthread.tw/api/mcp",
+      "headers": { "Authorization": "Bearer mt_live_your_key" }
+    }
+  }
+}
+```
+
+Signing in without a key is not available in Cline yet. Reference: [Cline MCP docs](https://docs.cline.bot/mcp/mcp-overview).
+
 ### Gemini CLI and Antigravity CLI
 
 ```bash
@@ -233,19 +266,20 @@ Without a key, `initialize`, `tools/list`, `get_playbook` and `list_formulas` st
 
 ### What we tested
 
-On 28 December 2026, on Windows, with a placeholder key, through a local relay that checked the key header, removed it and passed requests on to MindThread. "Tool call" means the app sent the key as set up above and ran `get_playbook`, which needs no account. We have not yet repeated this with a real key.
+On 28 December 2026, on Windows, with a placeholder key, through a local relay that checked the key header, removed it and passed requests on to MindThread. "Tool call" means the app sent the key as set up above and ran `get_playbook`, which needs no account. We have not yet repeated this with a real key. Cline CLI was also given only this README and a placeholder key, and wrote the first setup itself.
 
 | App | Version | Result |
 |-----|---------|--------|
 | Claude Code, with a key | 2.1.358 | tool call |
 | Codex, with a key | 0.180.0 | tool call |
 | Copilot CLI (`~/.copilot/mcp-config.json`) | 1.0.129 | tool call |
+| Cline CLI, both setups above | 3.0.77 | tool call |
 | n8n, both nodes | 2.50.20 | tool call |
 | OpenCode | 1.19.6 | connected, tools listed |
 | Antigravity CLI | 1.6.4 | connected, tools listed |
 | Gemini CLI | 0.74.1 | connected |
 
-Written from each vendor's documentation, not run by us yet: Cursor, the VS Code window and its install button, ChatGPT, Claude on the web and desktop, and every sign-in flow. If a step does not match what you see, please [open an issue](https://github.com/ppcvote/mindthread-mcp/issues).
+Written from each vendor's documentation, not run by us yet: Cursor, the Cline editor extension, the VS Code window and its install button, ChatGPT, Claude on the web and desktop, and every sign-in flow. If a step does not match what you see, please [open an issue](https://github.com/ppcvote/mindthread-mcp/issues).
 
 ## Example prompts
 
@@ -383,8 +417,8 @@ claude mcp login mindthread
   codex mcp add mindthread --url https://mindthread.tw/api/mcp
   ```
   瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
-- **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
-- **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（OpenCode 和 n8n 不在清單裡，照上面的連結做）。
+- **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Cline](#cline) 是貼一段設定，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
+- **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（Cline、OpenCode 和 n8n 不在清單裡，照上面的連結做）。
 
 **怎麼確認真的接上**：問它「列出我的 MindThread 帳號」，回答裡要有你自己的 Threads 帳號。只看到「Connected」或一排工具不算，因為沒有金鑰、金鑰貼錯，MindThread 也會列出工具。看到 `Unauthorized`、`MindThread rejected the key` 或 `MINDTHREAD_API_KEY is not set`，就是金鑰沒帶到、貼錯，或還沒登入。
 
