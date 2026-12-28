@@ -65,7 +65,7 @@ export const CLIENTS: Client[] = [
     id: "gemini",
     name: "Gemini CLI",
     aliases: ["gemini-cli"],
-    key: () => `Paste into ~/.gemini/settings.json:\n\n${mcpServers(STDIO)}`,
+    key: () => `Paste into ~/.gemini/settings.json:\n\n${mcpServers(STDIO)}\n\nIf "gemini mcp list" says Disabled, start gemini in a folder you trust, choose "Trust folder", and list again there.`,
   },
   {
     id: "antigravity",
@@ -95,7 +95,7 @@ export function setupText(c: Client, platform: string = process.platform): strin
       + (c.id === "claude-code" || c.id === "antigravity" ? "" : "If the file already has other servers, add only the mindthread entry. Keep files with a key out of git.\n")
       + "To practise first, use a test key (mt_test_...): nothing reaches Threads, and drafts are placeholder text.");
   }
-  out.push(`${c.key ? "Restart the client" : "Open a new chat"}, then ask it: "List my MindThread accounts."`);
+  out.push(`${c.key ? "Restart the client" : "Open a new chat"}, then ask it: "List my MindThread accounts."\nYou should see your own Threads account. "Connected" alone is not proof: the tools are listed even with a wrong key.`);
   return out.join("\n\n");
 }
 

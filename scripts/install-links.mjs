@@ -3,13 +3,12 @@
 const PKG = ["-y", "mindthread-mcp"];
 
 export const cursorConfig = { command: "npx", args: PKG, env: { MINDTHREAD_API_KEY: "PASTE_YOUR_KEY" } };
+// No `inputs` prompt: VS Code refuses those for Copilot Global, the file Copilot sessions read.
 export const vscodeConfig = {
   name: "mindthread",
-  type: "stdio",
-  command: "npx",
-  args: PKG,
-  env: { MINDTHREAD_API_KEY: "${input:mindthread-key}" },
-  inputs: [{ type: "promptString", id: "mindthread-key", description: "MindThread API key", password: true }],
+  type: "http",
+  url: "https://mindthread.tw/api/mcp",
+  headers: { Authorization: "Bearer PASTE_YOUR_KEY" },
 };
 
 // GitHub and npm strip cursor: and vscode: links, so both go through the vendor's own https page.
