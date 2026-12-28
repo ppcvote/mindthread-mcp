@@ -23,4 +23,13 @@ test("VS Code button", () => {
   const target = new URL(vscodeLink).searchParams.get("url");
   assert.ok(target.startsWith("vscode:mcp/install?"));
   assert.deepEqual(JSON.parse(decodeURIComponent(target.slice("vscode:mcp/install?".length))), vscodeConfig);
+  // VS Code does not pass servers with a prompted key ("${input:...}") on to Copilot sessions
+  assert.equal(vscodeConfig.inputs, undefined);
+  assert.doesNotMatch(JSON.stringify(vscodeConfig), /\$\{input:/);
+});
+
+test("every JSON block in the README parses", () => {
+  const blocks = [...readme.matchAll(/```json\n([\s\S]*?)```/g)];
+  assert.ok(blocks.length >= 3);
+  for (const b of blocks) JSON.parse(b[1]);
 });

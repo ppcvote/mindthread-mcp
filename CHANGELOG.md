@@ -22,6 +22,7 @@
 - When `MINDTHREAD_MCP_URL` points to a host other than `mindthread.tw` (or a subdomain) or this machine, and a key is set, the startup log says `MINDTHREAD_API_KEY will be sent to <host>`. The key itself is never printed.
 - A response body that stalls longer than the timeout is reported as not complete in time on Node.js 18.17 too, where it was reported as a closed connection.
 - README: the first command connects without an API key. Install buttons for Cursor and VS Code, setup for ChatGPT, Codex, Gemini CLI, Antigravity CLI and Meta Muse, `~/.copilot/mcp-config.json` for Copilot sessions in VS Code, and a plain warning that drafts from a test key are placeholder text. `test/readme.test.mjs` checks the buttons.
+- README: each client setup was run where we could, and "What we tested" lists the versions. The VS Code button no longer uses a key prompt, which Copilot sessions reject; it carries a placeholder to replace, and needs no Node.js. New: OpenCode, n8n (Bearer Auth), a folder-trust note for Gemini CLI, and how to tell that a connection works, since tools are listed even with a wrong key. `setup` prints the last two as well.
 - README: the Tools table is regenerated from the live server (43 tools, now with `get_top_posts`, `save_brand_doc` and `get_brand_doc`).
 - README: a Build and test from source section, and a note that a key goes to `MINDTHREAD_MCP_URL` when you set it.
 

@@ -2,21 +2,25 @@
 
 Two ways to use MindThread from n8n. Neither needs a community node.
 
-## 1. Let an AI Agent node use MindThread (MCP)
+## 1. Use MindThread's tools (MCP)
 
-1. In **Credentials**, create a **Header Auth** credential named `MindThread API key`:
-   - Name: `Authorization`
-   - Value: `Bearer mt_live_your_key` (create the key at https://mindthread.tw/settings → API keys; an `mt_test_` key is a free sandbox)
-2. Add an **AI Agent** node, and under **Tool** add **MCP Client Tool**:
-   - Endpoint: `https://mindthread.tw/api/mcp`
+Run in n8n 2.50.20 with a placeholder key; both nodes below called a tool.
+
+1. In **Credentials**, create a **Bearer Auth** credential named `MindThread API key`. Paste only the key: n8n adds the word Bearer. Create the key on the [API key page](https://mindthread.tw/login?next=/settings/developers); start with a test key (`mt_test_`), which simulates every write.
+2. Choose a node:
+   - **MCP Client** runs one tool as a workflow step. Pick the tool from the **Tool** list.
+   - **MCP Client Tool** goes under an **AI Agent** node's **Tool** connector, and the model picks the tool. In **Tools to Include**, choose **Selected** and tick only what the workflow needs (for example `list_accounts`, `generate_posts`, `publish`, `list_schedules`).
+3. Set the same values in either node:
+   - Endpoint (called **MCP Endpoint URL** in MCP Client): `https://mindthread.tw/api/mcp`
    - Server Transport: **HTTP Streamable**
-   - Authentication: **Header Auth**, credential `MindThread API key`
-   - Tools to include: **All**, or pick the ones the workflow needs (for example `list_accounts`, `generate_posts`, `publish`, `list_schedules`)
-3. Prompt the agent, for example: "List my MindThread accounts and schedule a post about today's product update for 18:00 Taipei time."
+   - Authentication: **Bearer Auth**, credential `MindThread API key`
+4. Test it with `list_accounts`. You should see your own Threads account. A filled **Tool** list is not proof, because MindThread lists its tools even with a wrong key.
+
+If you see only **SSE Endpoint**, the MCP Client Tool node is an old version: delete it and add it again. If the run fails with `Unauthorized. AI assistants (Claude, ChatGPT, Muse)…`, the key is missing, wrong or revoked.
 
 ## 2. Call the REST API with HTTP Request nodes
 
-Import [`mindthread-schedule-post.workflow.json`](mindthread-schedule-post.workflow.json) (**Workflows → Import from file**), select the `MindThread API key` credential on both HTTP Request nodes, and run it. It lists your accounts and schedules a post on the first account one hour from now.
+Import [`mindthread-schedule-post.workflow.json`](mindthread-schedule-post.workflow.json) (**Workflows → Import from file**), create a **Header Auth** credential (Name `Authorization`, Value `Bearer ` followed by your key), select it on both HTTP Request nodes, and run it. It lists your accounts and schedules a post on the first account one hour from now.
 
 Useful endpoints (base `https://mindthread.tw/api/v1`, all with the same credential):
 
