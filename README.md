@@ -44,7 +44,7 @@ The agent calls `list_accounts`, `generate_posts`, then `publish` with `publish_
 
 ## Connect your app
 
-Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sign in with your MindThread account; the others need an [API key](#api-keys). `npx -y mindthread-mcp setup` prints the config for your app and changes no file.
+Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sign in with your MindThread account; the others need an [API key](#api-keys). `npx -y mindthread-mcp setup` prints the config for most of these apps and changes no file (for OpenCode and n8n, use the sections below).
 
 | App | How | Sign in or key |
 |-----|-----|----------------|
@@ -59,7 +59,7 @@ Every app reaches the same server, `https://mindthread.tw/api/mcp`. Some can sig
 | [OpenCode](#opencode) | one command | key |
 | [n8n](#n8n) | MCP Client node | key |
 
-**Check that it worked.** Ask your app: "List my MindThread accounts." The answer should name your own Threads account. A "Connected" label or a list of tools is not enough: MindThread shows its tools without a key, and with a wrong one. If you get `Unauthorized`, the key is missing or wrong, or you have not signed in yet.
+**Check that it worked.** Ask your app: "List my MindThread accounts." The answer should name your own Threads account. A "Connected" label or a list of tools is not enough: MindThread shows its tools without a key, and with a wrong one. If you get `Unauthorized`, `MindThread rejected the key` or `MINDTHREAD_API_KEY is not set`, the key is missing or wrong, or you have not signed in yet.
 
 ### API keys
 
@@ -137,7 +137,7 @@ If the sign-in does not go through, update Codex (older versions use a callback 
 codex mcp add mindthread --url https://mindthread.tw/api/mcp --bearer-token-env-var MINDTHREAD_API_KEY
 ```
 
-Codex reads the variable each time it starts.
+Codex reads the variable each time it starts. For the desktop app or the IDE extension, set it for your whole user account, not only in one terminal, then quit and reopen the app.
 
 Reference: [Codex MCP docs](https://developers.openai.com/codex/mcp).
 
@@ -170,9 +170,9 @@ Signing in without a key is not available in Cursor yet. Reference: [Cursor MCP 
 
 [![Install in VS Code](https://img.shields.io/badge/VS_Code-Install_MindThread-0098FF)](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mindthread%2522%252C%2522type%2522%253A%2522http%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fmindthread.tw%252Fapi%252Fmcp%2522%252C%2522headers%2522%253A%257B%2522Authorization%2522%253A%2522Bearer%2520PASTE_YOUR_KEY%2522%257D%257D)
 
-The button opens VS Code and shows the server before installing it. If VS Code asks where to save it, choose **Copilot Global**. Then replace `PASTE_YOUR_KEY` with your [API key](#api-keys) in the file.
+The button opens VS Code and shows the server; press **Install**. VS Code saves it in your user `mcp.json`: run **MCP: Open User Configuration** and replace `PASTE_YOUR_KEY` with your [API key](#api-keys). VS Code can pass servers in that file on to Copilot sessions, but recommends Copilot's own file for new setups, so use the steps below if MindThread does not show up.
 
-To do it by hand, put this in `~/.copilot/mcp-config.json`, the file that Copilot sessions in VS Code and the Copilot CLI both read:
+For Copilot's own file, put this in `~/.copilot/mcp-config.json`, which Copilot sessions in VS Code and the Copilot CLI both read:
 
 ```json
 {
@@ -214,7 +214,7 @@ Signing in without a key is not available in either yet. Reference: [Gemini CLI]
 Save your key in an environment variable called `MINDTHREAD_API_KEY`, open a new terminal, then run:
 
 ```bash
-opencode mcp add mindthread --url https://mindthread.tw/api/mcp --header 'Authorization=Bearer {env:MINDTHREAD_API_KEY}'
+opencode mcp add mindthread --url https://mindthread.tw/api/mcp --header "Authorization=Bearer {env:MINDTHREAD_API_KEY}"
 opencode mcp list
 ```
 
@@ -233,7 +233,7 @@ Without a key, `initialize`, `tools/list`, `get_playbook` and `list_formulas` st
 
 ### What we tested
 
-On 28 December 2026, on Windows, with a placeholder key, through a local relay that checked the key header and passed requests on to MindThread. "Tool call" means the app sent the key as set up above and ran `get_playbook`, which needs no account. We have not yet repeated this with a real key.
+On 28 December 2026, on Windows, with a placeholder key, through a local relay that checked the key header, removed it and passed requests on to MindThread. "Tool call" means the app sent the key as set up above and ran `get_playbook`, which needs no account. We have not yet repeated this with a real key.
 
 | App | Version | Result |
 |-----|---------|--------|
@@ -383,9 +383,9 @@ claude mcp login mindthread
   codex mcp add mindthread --url https://mindthread.tw/api/mcp
   ```
 - **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
-- **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案。
+- **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（OpenCode 和 n8n 不在清單裡，照上面的連結做）。
 
-**怎麼確認真的接上**：問它「列出我的 MindThread 帳號」，回答裡要有你自己的 Threads 帳號。只看到「Connected」或一排工具不算，因為沒有金鑰、金鑰貼錯，MindThread 也會列出工具。看到 `Unauthorized`，就是金鑰沒帶到、貼錯，或還沒登入。
+**怎麼確認真的接上**：問它「列出我的 MindThread 帳號」，回答裡要有你自己的 Threads 帳號。只看到「Connected」或一排工具不算，因為沒有金鑰、金鑰貼錯，MindThread 也會列出工具。看到 `Unauthorized`、`MindThread rejected the key` 或 `MINDTHREAD_API_KEY is not set`，就是金鑰沒帶到、貼錯，或還沒登入。
 
 金鑰有兩種。正式金鑰（`mt_live_` 開頭）的草稿、排程、發文都是真的；只產生草稿不會發布。測試金鑰（`mt_test_` 開頭）讀到的是真資料（最佳貼文 `get_top_posts` 例外，會回三篇示範貼文），寫入只模擬、不會發到 Threads，**寫出來的草稿是假文字**，像 `[TEST] Generated content #1 for topic: "咖啡"`。想看 MindThread 真的會怎麼寫，請用正式金鑰，或直接登入。
 

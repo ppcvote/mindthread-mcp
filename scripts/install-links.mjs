@@ -3,7 +3,7 @@
 const PKG = ["-y", "mindthread-mcp"];
 
 export const cursorConfig = { command: "npx", args: PKG, env: { MINDTHREAD_API_KEY: "PASTE_YOUR_KEY" } };
-// No `inputs` prompt: VS Code refuses those for Copilot Global, the file Copilot sessions read.
+// No `inputs` prompt: VS Code does not pass servers that need one on to Copilot sessions.
 export const vscodeConfig = {
   name: "mindthread",
   type: "http",
