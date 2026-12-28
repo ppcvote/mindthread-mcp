@@ -24,3 +24,22 @@ test("VS Code button", () => {
   assert.ok(target.startsWith("vscode:mcp/install?"));
   assert.deepEqual(JSON.parse(decodeURIComponent(target.slice("vscode:mcp/install?".length))), vscodeConfig);
 });
+
+test("examples: versions match their README, tools exist, only the harmless ones run without asking", () => {
+  const read = (f) => readFileSync(new URL(`../examples/${f}`, import.meta.url), "utf8");
+  const guide = read("README.md");
+  for (const f of ["openai_agents.py", "langchain_agent.py", "vercel-ai-sdk.mjs"]) {
+    const code = read(f);
+    const pins = f.endsWith(".py")
+      ? [...code.match(/^# dependencies = \[(.*)\]$/m)[1].matchAll(/"([^"]+)"/g)].map((m) => m[1])
+      : code.match(/npm install (.+)/)[1].trim().split(" ");
+    assert.ok(pins.length > 0);
+    for (const pin of pins) {
+      assert.match(pin, /(==|.@)\d+\.\d+\.\d+$/, `${f}: ${pin} is an exact version`);
+      assert.ok(guide.includes(pin), `${f}: examples/README.md installs ${pin}`);
+    }
+    const list = (name) => JSON.parse(code.match(new RegExp(`${name} = (\\[.*?\\])`))[1]);
+    assert.deepEqual(list("FREE"), ["list_accounts", "generate_posts"]);
+    for (const tool of [...list("FREE"), ...list("GATED")]) assert.ok(readme.includes(`| \`${tool}\` |`), `${f}: ${tool} is in the tools table`);
+  }
+});
