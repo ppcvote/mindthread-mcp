@@ -228,17 +228,34 @@ Signing in without a key is not available in Cline yet. Reference: [Cline MCP do
 
 ### Gemini CLI and Antigravity CLI
 
-```bash
-# Gemini CLI
-gemini mcp add --scope user --transport http --header "Authorization: Bearer mt_live_your_key" mindthread https://mindthread.tw/api/mcp
+Google moved free, AI Pro and AI Ultra accounts from Gemini CLI to Antigravity CLI in June 2026. If you are on one of those, use the Antigravity line below.
 
-# Antigravity CLI
+**Gemini CLI**: install the extension with one line. It needs `git`.
+
+```bash
+gemini extensions install https://github.com/ppcvote/mindthread-mcp
+```
+
+It asks you to confirm, then asks for your [API key](#api-keys). Paste the key there: it is hidden as you type and saved in your system's keychain, or in an encrypted file if there is none. The extension connects the tools and gives the model [instructions](https://github.com/ppcvote/mindthread-mcp/blob/master/GEMINI.md): show you each draft, wait for your OK, and only then schedule.
+
+**Check that it worked:** start `gemini` and ask "List my MindThread accounts." The answer should name your own Threads account. `gemini extensions list` should show `mindthread`, and `gemini mcp list` should say **Connected**, but both look the same with a wrong key. If you get `Unauthorized`, set the key again and restart Gemini CLI:
+
+```bash
+gemini extensions config mindthread MINDTHREAD_API_KEY
+```
+
+- If `gemini mcp list` says **Disabled** and calls the folder untrusted, start `gemini` in a folder you trust, choose **Trust folder**, and run the list again there.
+- If you added MindThread with `gemini mcp add` before, remove that entry first (`gemini mcp remove --scope user mindthread`). Gemini CLI uses it instead of the extension's.
+- Update with `gemini extensions update mindthread`, remove with `gemini extensions uninstall mindthread`.
+- Without the extension: `gemini mcp add --scope user --transport http --header "Authorization: Bearer mt_live_your_key" mindthread https://mindthread.tw/api/mcp`
+
+**Antigravity CLI**:
+
+```bash
 agy mcp add --type http -H "Authorization: Bearer mt_live_your_key" mindthread https://mindthread.tw/api/mcp
 ```
 
-Google moved free, AI Pro and AI Ultra accounts from Gemini CLI to Antigravity CLI in June 2026, so use the second line if you are on one of those. To check, run `gemini mcp list`, or start `agy` and type `/mcp` (`agy mcp list` shows only what is saved, not whether it connects).
-
-If `gemini mcp list` says **Disabled** and calls the folder untrusted, start `gemini` in a folder you trust, choose **Trust folder**, and run the list again there.
+To check, start `agy` and type `/mcp` (`agy mcp list` shows only what is saved, not whether it connects).
 
 Signing in without a key is not available in either yet. Reference: [Gemini CLI](https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md) and [Antigravity](https://antigravity.google/docs/mcp) MCP docs.
 
@@ -277,7 +294,10 @@ On 28 December 2026, on Windows, with a placeholder key, through a local relay t
 | n8n, both nodes | 2.50.20 | tool call |
 | OpenCode | 1.19.6 | connected, tools listed |
 | Antigravity CLI | 1.6.4 | connected, tools listed |
-| Gemini CLI | 0.74.1 | connected |
+| Gemini CLI, extension | 0.66.0, 0.74.1 | tool call (*) |
+| Gemini CLI, `gemini mcp add` | 0.74.1 | connected |
+
+(*) 0.74.1 installed from GitHub with the line above plus `--ref`, connected to MindThread itself; 0.66.0 from a local folder through the relay. A small local program answered in place of the Gemini model.
 
 Written from each vendor's documentation, not run by us yet: Cursor, the Cline editor extension, the VS Code window and its install button, ChatGPT, Claude on the web and desktop, and every sign-in flow. If a step does not match what you see, please [open an issue](https://github.com/ppcvote/mindthread-mcp/issues).
 
@@ -417,7 +437,12 @@ claude mcp login mindthread
   codex mcp add mindthread --url https://mindthread.tw/api/mcp
   ```
   瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
-- **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Cline](#cline) 是貼一段設定，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
+- **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Cline](#cline) 是貼一段設定，[Gemini CLI](#gemini-cli-and-antigravity-cli) 一行裝好擴充（指令在下面），[Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
+- **Gemini CLI**（電腦要有 `git`）：如果你的 Google 帳號是免費版、AI Pro 或 AI Ultra，Google 已經把它移到 Antigravity CLI，請改用 [Antigravity CLI 的指令](#gemini-cli-and-antigravity-cli)。
+  ```bash
+  gemini extensions install https://github.com/ppcvote/mindthread-mcp
+  ```
+  它會先請你確認，再問你要金鑰，貼上按 Enter 就好，畫面不會顯示。裝好後打開 `gemini`，問「列出我的 MindThread 帳號」，看到自己的 Threads 帳號才算接上。金鑰貼錯就執行 `gemini extensions config mindthread MINDTHREAD_API_KEY` 重填，再重開 Gemini CLI。
 - **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（Cline、OpenCode 和 n8n 不在清單裡，照上面的連結做）。
 
 **怎麼確認真的接上**：問它「列出我的 MindThread 帳號」，回答裡要有你自己的 Threads 帳號。只看到「Connected」或一排工具不算，因為沒有金鑰、金鑰貼錯，MindThread 也會列出工具。看到 `Unauthorized`、`MindThread rejected the key` 或 `MINDTHREAD_API_KEY is not set`，就是金鑰沒帶到、貼錯，或還沒登入。
