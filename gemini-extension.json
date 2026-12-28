@@ -1,0 +1,23 @@
+{
+  "name": "mindthread",
+  "version": "0.3.0",
+  "description": "Write, schedule and publish Threads posts with MindThread. Drafts wait for your OK. Also reads insights and reviews drafted replies. Uses Meta's official Threads API.",
+  "contextFileName": "GEMINI.md",
+  "settings": [
+    {
+      "name": "MindThread API key",
+      "description": "Create one at https://mindthread.tw/login?next=/settings/developers (free plan available). mt_live_ keys work on your real accounts, mt_test_ keys are a sandbox.",
+      "envVar": "MINDTHREAD_API_KEY",
+      "sensitive": true
+    }
+  ],
+  "mcpServers": {
+    "mindthread": {
+      "description": "Threads scheduler: write, schedule and publish posts, review replies, read insights.",
+      "httpUrl": "https://mindthread.tw/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${MINDTHREAD_API_KEY}"
+      }
+    }
+  }
+}
