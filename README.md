@@ -297,7 +297,7 @@ On 28 December 2026, on Windows, with a placeholder key, through a local relay t
 | Gemini CLI, extension | 0.66.0, 0.74.1 | tool call (*) |
 | Gemini CLI, `gemini mcp add` | 0.74.1 | connected |
 
-(*) Installed from a local folder, with a small local program answering in place of the Gemini model.
+(*) 0.74.1 installed from GitHub with the line above plus `--ref`, connected to MindThread itself; 0.66.0 from a local folder through the relay. A small local program answered in place of the Gemini model.
 
 Written from each vendor's documentation, not run by us yet: Cursor, the Cline editor extension, the VS Code window and its install button, ChatGPT, Claude on the web and desktop, and every sign-in flow. If a step does not match what you see, please [open an issue](https://github.com/ppcvote/mindthread-mcp/issues).
 
