@@ -321,6 +321,7 @@ To use your build in a client, replace `npx -y mindthread-mcp` with `node /path/
 ## Also available
 
 - **CLI** for scripts and agents that prefer shell commands: [mindthread-cli](https://github.com/ppcvote/mindthread-cli) (`npx mindthread-cli`).
+- **Examples for your own agent**: one-file programs for the OpenAI Agents SDK, LangChain and the Vercel AI SDK, in [examples/](examples/).
 - **REST API**: OpenAPI 3.1 at [mindthread.tw/api/v1/openapi.json](https://mindthread.tw/api/v1/openapi.json), docs at [mindthread.tw/developers](https://mindthread.tw/developers), agent guide at [mindthread.tw/llms.txt](https://mindthread.tw/llms.txt).
 
 ## 繁體中文
@@ -352,6 +353,8 @@ claude mcp login mindthread
 你保有控制權：每把金鑰的每項權限都能設成「允許」「先問我」「拒絕」。設成「先問我」時，AI 會拿到一個確認連結交給你，你在 mindthread.tw 按下確認才會發出。字數、禁用詞、只能用你列的數字這些內容規則，由伺服器以程式檢查，可以設成直接擋下。
 
 在 Claude 裡直接研究、規劃、排程你的 Threads：把 MindThread MCP 接上 Claude 或 ChatGPT 之後，get_top_posts 會從你自己連結的帳號抓出互動最好的貼文（Threads 官方 API 只開放讀授權者本人的成效，讀不到別人的帳號），save_brand_doc 和 get_brand_doc 幫你把品牌文件、內容文件、內容地圖存在 MindThread（保留最近 20 版），generate_posts 照你的人設起草，schedule_text 或 add_library 排進發文時段。整理、規劃、起草、排程，都在同一段對話裡完成；每一步要不要存、要不要排，由你決定。三個繁中提示詞範本（整理最佳貼文、品牌訪談、內容地圖）見 [mindthread.tw/developers#prompt-templates](https://mindthread.tw/developers#prompt-templates)。
+
+自己寫 agent 的話，[examples/](examples/) 有三個可以直接跑的單檔程式：OpenAI Agents SDK、LangChain、Vercel AI SDK。列帳號、寫一篇草稿，你按 `y` 才送去排程。
 
 ## License
 
