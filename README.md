@@ -129,7 +129,7 @@ Not every ChatGPT account can add one: OpenAI lists Business, Enterprise and Edu
 codex mcp add mindthread --url https://mindthread.tw/api/mcp
 ```
 
-Codex detects the sign-in and opens your browser: sign in to MindThread and press **Allow**. To sign in later, run `codex mcp login mindthread`. The Codex CLI, its IDE extension and the ChatGPT desktop app share this setup.
+Codex detects the sign-in and opens your browser: sign in to MindThread and press **Allow**. The page says `chatgpt.com` wants to connect, and names the app as Codex: that is the one you just started. To sign in later, run `codex mcp login mindthread`. The Codex CLI, its IDE extension and the ChatGPT desktop app share this setup.
 
 If the sign-in does not go through, update Codex (older versions use a callback address MindThread does not accept), or use a key. Save it in an environment variable called `MINDTHREAD_API_KEY`, open a new terminal, then run:
 
@@ -382,6 +382,7 @@ claude mcp login mindthread
   ```bash
   codex mcp add mindthread --url https://mindthread.tw/api/mcp
   ```
+  瀏覽器會自己打開，登入後按「允許」。頁面標題寫的是「chatgpt.com 想連接你的 MindThread」，下面自稱 Codex，就是你剛啟動的那個。
 - **要金鑰**：[Cursor](#cursor) 與 [VS Code](#vs-code-github-copilot) 有一鍵安裝鈕，[Gemini CLI 與 Antigravity CLI](#gemini-cli-and-antigravity-cli)、[OpenCode](#opencode) 是一行指令，[n8n](#n8n) 用 MCP Client 節點。金鑰在[金鑰頁](https://mindthread.tw/login?next=/settings/developers)建立。
 - **不確定要貼什麼**：執行 `npx -y mindthread-mcp setup`，選好工具就印出設定，不會改你的檔案（OpenCode 和 n8n 不在清單裡，照上面的連結做）。
 
