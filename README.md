@@ -321,6 +321,7 @@ To use your build in a client, replace `npx -y mindthread-mcp` with `node /path/
 ## Also available
 
 - **CLI** for scripts and agents that prefer shell commands: [mindthread-cli](https://github.com/ppcvote/mindthread-cli) (`npx mindthread-cli`).
+- **Several Threads accounts, one assistant**: a weekly routine to copy, and how to avoid posting to the wrong account. [English](docs/multi-account.md) · [繁體中文](docs/multi-account.zh-TW.md)
 - **Examples for your own agent**: one-file programs for the OpenAI Agents SDK, LangChain and the Vercel AI SDK, in [examples/](examples/).
 - **REST API**: OpenAPI 3.1 at [mindthread.tw/api/v1/openapi.json](https://mindthread.tw/api/v1/openapi.json), docs at [mindthread.tw/developers](https://mindthread.tw/developers), agent guide at [mindthread.tw/llms.txt](https://mindthread.tw/llms.txt).
 
