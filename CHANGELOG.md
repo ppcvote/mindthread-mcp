@@ -1,13 +1,14 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (January 2027)
 
 - Try `list_formulas` without a key. The setup guide, CLI and install buttons support public discovery. The bridge also adds context to known tool descriptions and distinguishes drafts, approvals and publication.
 
 - New command `npx -y mindthread-mcp setup`: pick your client and get a config to paste, for Claude Code, Claude Desktop and claude.ai, ChatGPT, Cursor, VS Code, Codex, Gemini CLI, Cline, Antigravity CLI and any other client (`setup cursor` for one, `setup all` for every one). It only prints: it changes no file, sends nothing, and shows a placeholder even when `MINDTHREAD_API_KEY` is set.
+- The Codex config that `setup codex` prints allows 60 seconds to start. Codex gives up after 10 by default, and the first `npx` run also downloads the package, so the tools could be missing with no explanation.
 - The messages for a missing, rejected or badly pasted key link straight to the API key page (`https://mindthread.tw/login?next=/settings/developers`, which signs you in first), instead of the general settings page. The missing-key message also says that Claude, ChatGPT and Codex can sign in without a key.
 - Started by hand in a terminal, the bridge says that it is waiting for an MCP client and points to `setup`, instead of sitting silent.
-- The local registry manifest and package metadata propose `io.github.ppcvote/mindthread-threads-scheduler`. Publishing and any changes to the existing listing are separate decisions.
+- The name in the official MCP Registry is now `io.github.ppcvote/mindthread-threads-scheduler`. The npm package name is unchanged, so existing client configs keep working.
 - The bridge does not follow redirects. A 301, 302, 303, 307 or 308 from the endpoint used to be followed by the runtime, and a 307 or 308 resent the request body (the tool arguments) to the other address. It now stops with a -32603 error that says the server answered with a redirect, to which host (host only, no path or query), and that `MINDTHREAD_MCP_URL` should be set to the correct address, `https://mindthread.tw/api/mcp`. A `www.` address such as `https://www.mindthread.tw/api/mcp` is redirected by the server, so it needs that change.
 - An address in `MINDTHREAD_MCP_URL` that contains a user name or password is refused at startup (exit code 2, host only in the log). It could never connect, because the runtime's `fetch` rejects such addresses, and the startup line used to print it as typed. The startup line now shows scheme, host and path only.
 - An invalid `MINDTHREAD_MCP_URL` is reported with its host only, and a user name or password inside the address is hidden in network errors.

@@ -12,7 +12,7 @@ Try a Threads writing formula without a MindThread key or a post. [繁體中文]
 claude mcp add --transport http mindthread https://mindthread.tw/api/mcp
 ```
 
-**Print every configuration** with `npx -y mindthread-mcp setup all` in a terminal. Use `setup cursor` for one app. The command prints examples and leaves your files alone. This checkout targets **mindthread-mcp 0.3.0**. If your npm version lacks `setup`, use the snippets below or [run the checkout](#build-and-test-from-source).
+**Print every configuration** with `npx -y mindthread-mcp setup all` in a terminal. Use `setup cursor` for one app. The command prints examples and leaves your files alone. It needs **mindthread-mcp 0.3.0** or newer.
 
 ## Connect your app
 
@@ -125,7 +125,7 @@ Paste into [Gemini CLI’s](https://geminicli.com/docs/tools/mcp-server/) `~/.ge
 }
 ```
 
-For account access with the [extension](GEMINI.md), remove any duplicate MindThread entry and run the following command once the extension is available on the repository’s default branch. It asks for a key. Update the key with `gemini extensions config mindthread MINDTHREAD_API_KEY`.
+For account access with the [extension](GEMINI.md), remove any duplicate MindThread entry and run the following command. It asks for a key. Update the key with `gemini extensions config mindthread MINDTHREAD_API_KEY`.
 
 ```bash
 gemini extensions install https://github.com/ppcvote/mindthread-mcp
@@ -209,7 +209,7 @@ Check for errors and `persisted: false` before reporting a change. The bridge ad
 
 ## Tools
 
-This table is a snapshot of the public catalog on 2027-01-02. Check `tools/list` for current names and schemas. Direct HTTP clients receive the hosted descriptions.
+This table is a snapshot of the public catalog on 2027-01-02. Connections with a key can list more tools. Check `tools/list` for current names and schemas. Direct HTTP clients receive the hosted descriptions.
 
 <!-- TOOLS:START -->
 | Tool | Title | Kind | What it does |

@@ -64,8 +64,9 @@ export const CLIENTS: Client[] = [
     id: "codex",
     name: "Codex",
     signIn: `Run this in a terminal. If asked, sign in. To sign in later, run codex mcp login mindthread.\n\ncodex mcp add mindthread --url ${OFFICIAL_URL}`,
-    key: () => `Paste into ~/.codex/config.toml (writing several drafts can take longer than Codex's default 60 seconds, hence the timeout):\n\n`
-      + `[mcp_servers.mindthread]\ncommand = "npx"\nargs = ["-y", "mindthread-mcp"]\nenv = { MINDTHREAD_API_KEY = "${PLACEHOLDER}" }\ntool_timeout_sec = 300`,
+    // Codex drops a server that takes over 10 s to start, without telling the model; the first npx run also downloads the package
+    key: () => `Paste into ~/.codex/config.toml. The two timeouts matter: by default Codex gives up on a server after 10 seconds, and the first npx run downloads the package; writing several drafts can take over a minute.\n\n`
+      + `[mcp_servers.mindthread]\ncommand = "npx"\nargs = ["-y", "mindthread-mcp"]\nenv = { MINDTHREAD_API_KEY = "${PLACEHOLDER}" }\nstartup_timeout_sec = 60\ntool_timeout_sec = 300`,
   },
   {
     id: "gemini",

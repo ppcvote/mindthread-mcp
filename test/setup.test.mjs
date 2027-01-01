@@ -47,6 +47,10 @@ test("Claude Code: the two dashes are quoted on Windows, where PowerShell would 
   assert.match(setupText(findClient("claude-code"), "linux"), / mindthread -- npx -y mindthread-mcp/);
 });
 
+test("Codex: the config allows a slow first start, because Codex gives up after 10 seconds by default", () => {
+  assert.match(setupText(findClient("codex")), /^startup_timeout_sec = 60\ntool_timeout_sec = 300$/m);
+});
+
 test("setup never prints the key in the environment and writes no file", async () => {
   const previous = process.cwd();
   const dir = mkdtempSync(join(previous, "dist", "mt-setup-"));
