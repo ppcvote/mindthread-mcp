@@ -1,14 +1,14 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
-  "name": "io.github.ppcvote/mindthread",
-  "title": "MindThread",
+  "name": "io.github.ppcvote/mindthread-threads-scheduler",
+  "title": "MindThread: Threads scheduler",
   "description": "Threads scheduler for AI agents: write, schedule and publish posts, review replies, read insights.",
   "websiteUrl": "https://mindthread.tw/developers",
   "repository": {
     "url": "https://github.com/ppcvote/mindthread-mcp",
     "source": "github"
   },
-  "version": "0.2.1",
+  "version": "0.3.0",
   "icons": [
     {
       "src": "https://mindthread.tw/pwa-512x512.png",
@@ -21,14 +21,14 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "mindthread-mcp",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "MINDTHREAD_API_KEY",
-          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/settings under API keys. Needed for any tool that touches your accounts; without it, initialize, tools/list, get_playbook and list_formulas still work.",
+          "description": "MindThread API key (mt_live_… or mt_test_… for the free sandbox). Create one at https://mindthread.tw/login?next=/settings/developers. Needed for any tool that touches your accounts; without it, initialize, tools/list, get_playbook and list_formulas still work.",
           "isRequired": false,
           "isSecret": true,
           "format": "string"

@@ -3,9 +3,10 @@
  *
  * Every JSON-RPC message an MCP client writes to stdin is POSTed to the hosted
  * MindThread MCP endpoint (Streamable HTTP, stateless request/response), and the
- * answer is written back to stdout as one line. The tool list, descriptions and
- * behaviour therefore always match the live server: nothing is re-implemented here.
+ * answer is written back to stdout as one line. The bridge adds usage hints and status text to hosted responses.
  */
+
+import { explainResult } from "./guidance.js";
 
 export interface BridgeOptions {
   /** Hosted MCP endpoint, e.g. https://mindthread.tw/api/mcp */
@@ -26,15 +27,20 @@ export interface BridgeOptions {
 type Id = string | number | null;
 type Message = { jsonrpc?: string; id?: Id; method?: string; result?: unknown; error?: unknown; [k: string]: unknown };
 
-const KEY_PAGE = "https://mindthread.tw/settings (Settings → API keys)";
+/** Opens the API key page; signs the user in first when needed */
+export const KEY_PAGE = "https://mindthread.tw/login?next=/settings/developers";
+export const OFFICIAL_URL = "https://mindthread.tw/api/mcp";
+export const DOCS = "https://mindthread.tw/developers";
 export const NO_KEY_HINT =
-  "MINDTHREAD_API_KEY is not set. Create a key at " + KEY_PAGE +
-  " and add it to the env of this MCP server in your client config. mt_test_ keys are a free sandbox that never changes live data.";
+  "MINDTHREAD_API_KEY is not set. Try list_formulas without a key. For account access, set MINDTHREAD_API_KEY in this server's env, restart the client and call get_me." +
+  " Claude, ChatGPT and Codex can sign in instead, without a key. Add this remote server in your app: " + OFFICIAL_URL + ". Create a key at " + KEY_PAGE;
 export const BAD_KEY_HINT =
-  "MindThread rejected the key in MINDTHREAD_API_KEY (wrong, revoked or disabled). Create a new key at " + KEY_PAGE + ".";
+  "MindThread rejected the key in MINDTHREAD_API_KEY (wrong, revoked or disabled)." +
+  " Put a new key in the env of this MCP server in your client config, restart the client and call get_me. Create a key at " + KEY_PAGE;
 
 export const KEY_FORMAT_HINT =
-  "MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII, so it cannot be sent. Copy the key again from " + KEY_PAGE + " and paste it as is.";
+  "MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII, so it cannot be sent." +
+  " Copy the whole key again and restart the client, or create a new key at " + KEY_PAGE;
 
 const isRequest = (m: unknown): m is Message =>
   !!m && typeof m === "object" && typeof (m as Message).method === "string" && (m as Message).id !== undefined && (m as Message).id !== null;
@@ -71,12 +77,9 @@ function rpcError(id: Id, code: number, message: string, data?: unknown): Messag
 /** JSON-RPC 2.0 Invalid Request; keeps the id only when it is a valid id */
 function invalidRequest(m: unknown, detail = "expected a JSON-RPC request, notification or response object"): Message {
   const id = isObject(m) && (typeof m.id === "string" || typeof m.id === "number") ? m.id : null;
-  return rpcError(id, -32600, `Invalid Request: ${detail}`);
+  return rpcError(id, -32600, `Invalid Request: ${detail}. Send one JSON-RPC message per line. See ${DOCS}`);
 }
 
-/** Only the host name of the endpoint, so a private path or query never reaches the MCP client */
-/** The address every install should use */
-export const OFFICIAL_URL = "https://mindthread.tw/api/mcp";
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
 /** Host (with port) of a redirect's Location, resolved against the endpoint; "another address" when it is missing or not a URL */
@@ -144,7 +147,7 @@ export function createBridge(o: BridgeOptions) {
       retry_after_seconds: left,
       held_locally: true,
       message: `Daily API limit reached. mindthread-mcp did not send this call: every call before ${taipeiTime(hold!.untilMs)} (in ${hm(left)}) would get 429 too. `
-        + "Stop until reset_at; each call counts, polls included, so poll less often (every 30 minutes on the free plan) or use a webhook.",
+        + "Wait until reset_at and reduce polling. See " + DOCS,
     };
     const body = { error };
     return { jsonrpc: "2.0", id: req.id as Id, result: { content: [{ type: "text", text: JSON.stringify(body, null, 2) }], isError: true, structuredContent: body } };
@@ -162,11 +165,17 @@ export function createBridge(o: BridgeOptions) {
     return h;
   }
 
-  /** Make the hosted server's 401 actionable for a stdio user (OAuth is not available over stdio) */
-  function explain(m: Message): Message {
+  /** Preserve the server code and data while adding a recovery step for stdio clients. */
+  function explain(m: Message, status: number): Message {
     const err = m.error as { code?: number; message?: string } | undefined;
-    if (err && err.code === -32001) return { ...m, error: { ...err, message: o.apiKey ? BAD_KEY_HINT : NO_KEY_HINT } };
-    return m;
+    if (!err) return m;
+    if (err.code === -32001 || status === 401) {
+      return { ...m, error: { ...err, message: o.apiKey ? BAD_KEY_HINT : NO_KEY_HINT } };
+    }
+    const step = err.code === -32602 || err.code === -32601
+      ? "Check tools/list for available names and input schemas."
+      : "Check the request and verify the outcome before retrying a write.";
+    return { ...m, error: { ...err, message: `${err.message ?? "Request failed."}\n${step} See ${DOCS}` } };
   }
 
   /**
@@ -190,13 +199,14 @@ export function createBridge(o: BridgeOptions) {
     if (o.apiKey && !isPrintableKey(o.apiKey)) { failAll(-32603, KEY_FORMAT_HINT); return; }
     const host = endpointHost(o.url);
     let res: Response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       // redirect "manual": a followed 307 or 308 would resend the request body (the tool arguments) to another host
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal, redirect: "manual" });
     } catch (e) {
       const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
-      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host).replace(/\/\/[^/@\s]*@/g, "//")}. Check the network, or MINDTHREAD_MCP_URL if you changed it.`);
+      failAll(-32603, `Cannot reach MindThread at ${host}: ${reason.split(o.url).join(host).replace(/\/\/[^/@\s]*@/g, "//")}. Check the network and MINDTHREAD_MCP_URL (default ${OFFICIAL_URL}). Verify the outcome before retrying a write.`);
       return;
     }
     if (REDIRECTS.has(res.status)) {
@@ -209,18 +219,27 @@ export function createBridge(o: BridgeOptions) {
       );
       return;
     }
+    const responseHint = "Check the endpoint and the outcome of any write before retrying. See " + DOCS;
     const sid = res.headers.get("mcp-session-id");
     if (sid) sessionId = sid;
     let text: string;
     try { text = await res.text(); } catch (e) {
-      const timedOut = e instanceof Error && e.name === "TimeoutError";
-      log(`reading the answer failed (HTTP ${res.status}): ${e instanceof Error ? e.name : String(e)}`);
-      failAll(-32603, `MindThread answered HTTP ${res.status} but the answer was cut off: ${timedOut ? `not complete within ${Math.round(timeoutMs / 1000)} s` : "the connection closed before the end"}`, { status: res.status });
+      const timedOut = signal.aborted; // older Node 18 reports a timeout while reading the body under another name
+      log(`reading the answer failed (HTTP ${res.status}): ${timedOut ? "TimeoutError" : e instanceof Error ? e.name : String(e)}`);
+      failAll(-32603, `MindThread answered HTTP ${res.status} but the answer was cut off: ${timedOut ? `not complete within ${Math.round(timeoutMs / 1000)} s` : "the connection closed before the end"}. ${responseHint}`, { status: res.status });
       return;
     }
+    // A gateway may replace a 401 with HTML, plain JSON or an empty response.
+    const missingAnswer = (id: Id, detail: string) => res.status === 401
+      ? rpcError(id, -32001, o.apiKey ? BAD_KEY_HINT : NO_KEY_HINT, { status: res.status })
+      : rpcError(id, -32603, `MindThread answered HTTP ${res.status} ${detail}. ${responseHint}`, { status: res.status });
+    const failResponse = (detail: string) => {
+      for (const r of requests) answers.push(missingAnswer(r.id as Id, detail));
+      if (!requests.length && res.status >= 400) log(`HTTP ${res.status}. ${responseHint}`);
+      finish();
+    };
     if (!text.trim()) {
-      if (requests.length) failAll(-32603, `MindThread answered HTTP ${res.status} with an empty body`, { status: res.status });
-      else finish();
+      failResponse("with an empty body");
       return;
     }
     let payloads: unknown[];
@@ -229,7 +248,7 @@ export function createBridge(o: BridgeOptions) {
       try { payloads = [JSON.parse(text)]; } catch {
         // The body (an HTML error page from a proxy, for example) is not passed on: only the status
         log(`MindThread answered HTTP ${res.status} with ${text.length} bytes that are not JSON`);
-        failAll(-32603, `MindThread answered HTTP ${res.status} that is not JSON-RPC`, { status: res.status });
+        failResponse("that is not JSON-RPC");
         return;
       }
     }
@@ -247,21 +266,22 @@ export function createBridge(o: BridgeOptions) {
         const h = dailyLimitHold(m);
         if (h && (!hold || h.untilMs > hold.untilMs)) {
           hold = h;
-          log(`Daily API limit reached (${h.error.used ?? h.error.limit ?? "?"}/${h.error.limit ?? "?"}). Holding tool calls until ${taipeiTime(h.untilMs)}, when the quota resets; each call counts, polls included.`);
+          log(`Daily API limit reached (${h.error.used ?? h.error.limit ?? "?"}/${h.error.limit ?? "?"}). Holding tool calls until ${taipeiTime(h.untilMs)}, when the quota resets. Reduce polling. See ${DOCS}`);
         }
         // Remember the negotiated protocol version: the server expects it on every later request
-        const init = requests.find((r) => r.method === "initialize" && r.id === m.id);
+        const request = requests.find(r => r.id === m.id);
+        if (request?.method) explainResult(request.method, request.params, m.result, !!o.apiKey?.startsWith("mt_test_"));
         const v = (m.result as { protocolVersion?: unknown } | undefined)?.protocolVersion;
-        if (init && typeof v === "string") protocolVersion = v;
+        if (request?.method === "initialize" && typeof v === "string") protocolVersion = v;
         answered.add(m.id);
-        answers.push(explain(m));
+        answers.push(explain(m, res.status));
       }
     }
     if (dropped) log(`dropped ${dropped} message(s) in an HTTP ${res.status} answer that are not JSON-RPC`);
     if (repeated) log(`ignored ${repeated} repeated answer(s) for an id that was already answered in an HTTP ${res.status} answer`);
     if (unversioned) log(`passed on ${unversioned} answer(s) without "jsonrpc": "2.0" in an HTTP ${res.status} answer, with the field added`);
     for (const r of requests) {
-      if (!answered.has(r.id)) answers.push(rpcError(r.id as Id, -32603, `MindThread answered HTTP ${res.status} without a JSON-RPC answer for this request`, { status: res.status }));
+      if (!answered.has(r.id)) answers.push(missingAnswer(r.id as Id, "without a JSON-RPC answer for this request"));
     }
     finish();
   }
@@ -271,7 +291,7 @@ export function createBridge(o: BridgeOptions) {
     if (!text) return Promise.resolve();
     let msg: unknown;
     try { msg = JSON.parse(text); } catch {
-      o.write(JSON.stringify(rpcError(null, -32700, "Parse error: each line on stdin must be one JSON-RPC message")));
+      o.write(JSON.stringify(rpcError(null, -32700, `Parse error: each line on stdin must be one JSON-RPC message. Check the JSON syntax. See ${DOCS}`)));
       return Promise.resolve();
     }
     const items: unknown[] = Array.isArray(msg) ? msg : [msg];
@@ -301,7 +321,7 @@ export function createBridge(o: BridgeOptions) {
     // Anything sent while initialize is still in flight waits for it, so it carries the negotiated MCP-Protocol-Version
     const gate = initializing;
     const p = (gate ? gate.then(() => forward(body, requests, local)) : forward(body, requests, local))
-      .catch((e) => log(`bridge error: ${e instanceof Error ? e.message : String(e)}`));
+      .catch(() => log(`Bridge error. Check the client configuration and restart. See ${DOCS}`));
     if (requests.some((r) => r.method === "initialize")) {
       initializing = p;
       p.finally(() => { if (initializing === p) initializing = undefined; });

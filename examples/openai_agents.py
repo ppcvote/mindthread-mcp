@@ -6,16 +6,31 @@
 
     uv run openai_agents.py "why I started my bakery"
 
-Needs MINDTHREAD_API_KEY and OPENAI_API_KEY. See README.md in this folder.
+With no topic or --demo, run the public Node.js preview without keys.
+For the SDK path, see README.md in this folder.
 """
 import asyncio
 import json
 import os
 import sys
+import subprocess
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from agents import Agent, Runner
-from agents.mcp import MCPServerStreamableHttp, create_static_tool_filter
+if len(sys.argv) == 1 or "--demo" in sys.argv:
+    try:
+        sys.exit(subprocess.call(["node", str(Path(__file__).with_name("demo.mjs"))]))
+    except FileNotFoundError:
+        sys.exit("Install Node.js 18.17+ for the public preview. See https://nodejs.org/")
+
+if not os.getenv("MINDTHREAD_API_KEY") or not os.getenv("OPENAI_API_KEY"):
+    sys.exit("Set MINDTHREAD_API_KEY and OPENAI_API_KEY or run with --demo. See https://mindthread.tw/login?next=/settings/developers")
+
+try:
+    from agents import Agent, Runner
+    from agents.mcp import MCPServerStreamableHttp, create_static_tool_filter
+except ImportError as exc:
+    sys.exit(f"Install the pinned SDK packages in examples/README.md ({exc.name}) or use --demo. See https://github.com/ppcvote/mindthread-mcp/tree/master/examples")
 
 URL = os.environ.get("MINDTHREAD_MCP_URL") or "https://mindthread.tw/api/mcp"
 MODEL = os.environ.get("MODEL") or "gpt-5.6-luna"
