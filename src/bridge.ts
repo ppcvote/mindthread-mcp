@@ -3,9 +3,10 @@
  *
  * Every JSON-RPC message an MCP client writes to stdin is POSTed to the hosted
  * MindThread MCP endpoint (Streamable HTTP, stateless request/response), and the
- * answer is written back to stdout as one line. The tool list, descriptions and
- * behaviour therefore always match the live server: nothing is re-implemented here.
+ * answer is written back to stdout as one line. The bridge adds usage hints and status text to hosted responses.
  */
+
+import { explainResult } from "./guidance.js";
 
 export interface BridgeOptions {
   /** Hosted MCP endpoint, e.g. https://mindthread.tw/api/mcp */
@@ -250,9 +251,10 @@ export function createBridge(o: BridgeOptions) {
           log(`Daily API limit reached (${h.error.used ?? h.error.limit ?? "?"}/${h.error.limit ?? "?"}). Holding tool calls until ${taipeiTime(h.untilMs)}, when the quota resets; each call counts, polls included.`);
         }
         // Remember the negotiated protocol version: the server expects it on every later request
-        const init = requests.find((r) => r.method === "initialize" && r.id === m.id);
+        const request = requests.find(r => r.id === m.id);
+        if (request?.method) explainResult(request.method, request.params, m.result, !!o.apiKey?.startsWith("mt_test_"));
         const v = (m.result as { protocolVersion?: unknown } | undefined)?.protocolVersion;
-        if (init && typeof v === "string") protocolVersion = v;
+        if (request?.method === "initialize" && typeof v === "string") protocolVersion = v;
         answered.add(m.id);
         answers.push(explain(m));
       }
