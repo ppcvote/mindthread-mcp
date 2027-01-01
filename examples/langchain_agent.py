@@ -6,20 +6,35 @@
 
     uv run langchain_agent.py "why I started my bakery"
 
-Needs MINDTHREAD_API_KEY and OPENAI_API_KEY. See README.md in this folder.
+With no topic or --demo, run the public Node.js preview without keys.
+For the SDK path, see README.md in this folder.
 """
 import asyncio
 import os
 import sys
+import subprocess
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-from fastmcp import Client
-from langchain.agents import create_agent
-from langchain.agents.middleware import HumanInTheLoopMiddleware
-from langchain.mcp import MCPAdapter
-from langchain_openai import ChatOpenAI
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.types import Command
+if len(sys.argv) == 1 or "--demo" in sys.argv:
+    try:
+        sys.exit(subprocess.call(["node", str(Path(__file__).with_name("demo.mjs"))]))
+    except FileNotFoundError:
+        sys.exit("Install Node.js 18.17+ for the public preview. See https://nodejs.org/")
+
+if not os.getenv("MINDTHREAD_API_KEY") or not os.getenv("OPENAI_API_KEY"):
+    sys.exit("Set MINDTHREAD_API_KEY and OPENAI_API_KEY or run with --demo. See https://mindthread.tw/login?next=/settings/developers")
+
+try:
+    from fastmcp import Client
+    from langchain.agents import create_agent
+    from langchain.agents.middleware import HumanInTheLoopMiddleware
+    from langchain.mcp import MCPAdapter
+    from langchain_openai import ChatOpenAI
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.types import Command
+except ImportError as exc:
+    sys.exit(f"Install the pinned SDK packages in examples/README.md ({exc.name}) or use --demo. See https://github.com/ppcvote/mindthread-mcp/tree/master/examples")
 
 URL = os.environ.get("MINDTHREAD_MCP_URL") or "https://mindthread.tw/api/mcp"
 MODEL = os.environ.get("MODEL") or "gpt-5.6-luna"

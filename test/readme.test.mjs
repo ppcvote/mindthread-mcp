@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { findClient } from "../dist/setup.js";
 import { cursorConfig, cursorLink, vscodeConfig, vscodeLink } from "../scripts/install-links.mjs";
 
 const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
@@ -10,6 +11,21 @@ test("the first code block connects without a key", () => {
   const first = readme.match(/```bash\n([\s\S]*?)```/)[1];
   assert.match(first, /^claude mcp add --transport http mindthread https:\/\/mindthread\.tw\/api\/mcp\n/);
   assert.doesNotMatch(first, /Authorization|API_KEY|mt_(live|test)_/);
+});
+
+test("README and setup use the same keyless client configs and package version", () => {
+  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url)));
+  assert.ok(readme.includes(`mindthread-mcp ${version}`));
+  for (const [id, heading] of Object.entries({
+    "claude-desktop": "Claude web and desktop", cursor: "Cursor", vscode: "VS Code", gemini: "Gemini CLI", cline: "Cline",
+  })) {
+    const section = readme.split("### " + heading + "\n")[1].split("\n### ")[0];
+    const config = findClient(id).preview.split("\n\n")[1];
+    assert.ok(section.includes(config), id);
+    assert.doesNotMatch(config, /API_KEY|Authorization/);
+  }
+  assert.doesNotMatch(JSON.stringify([cursorConfig, vscodeConfig]), /API_KEY|Authorization/);
+  assert.match(readme.split("## Connect your app")[0], /list_formulas.*[\s\S]*setup all/);
 });
 
 test("Cursor button", () => {
@@ -23,6 +39,15 @@ test("VS Code button", () => {
   const target = new URL(vscodeLink).searchParams.get("url");
   assert.ok(target.startsWith("vscode:mcp/install?"));
   assert.deepEqual(JSON.parse(decodeURIComponent(target.slice("vscode:mcp/install?".length))), vscodeConfig);
+  // VS Code does not pass servers with a prompted key ("${input:...}") on to Copilot sessions
+  assert.equal(vscodeConfig.inputs, undefined);
+  assert.doesNotMatch(JSON.stringify(vscodeConfig), /\$\{input:/);
+});
+
+test("every JSON block in the README parses", () => {
+  const blocks = [...readme.matchAll(/```json\n([\s\S]*?)```/g)];
+  assert.ok(blocks.length >= 3);
+  for (const b of blocks) JSON.parse(b[1]);
 });
 
 test("examples: versions match their README, tools exist, only the harmless ones run without asking", () => {

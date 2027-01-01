@@ -3,10 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
-
-const BIN = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+import { startCli } from "./cli.mjs";
 const FAKE_KEY = "mt_test_FAKEKEY0000000000000000abcd";
 
 /** Mock MCP endpoint: records every request, answers like the hosted server */
@@ -32,8 +29,15 @@ function defaultAnswer(msg, req) {
   const one = (m) => {
     if (m.id === undefined) return null;
     if (m.method === "initialize") return { jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "mindthread", version: "1.16.1" } } };
-    if (m.method === "tools/list") return { jsonrpc: "2.0", id: m.id, result: { tools: [{ name: "get_me", inputSchema: { type: "object" } }] } };
+    if (m.method === "tools/list") return { jsonrpc: "2.0", id: m.id, result: {
+      tools: ["get_me", "list_formulas", "get_playbook", "new_remote_tool"].map(name => ({ name, inputSchema: { type: "object" } })),
+    } };
     if (m.method === "tools/call") {
+      if (m.params.name === "list_formulas" || m.params.name === "get_playbook") {
+        const data = m.params.name === "list_formulas" ? { formulas: [{ id: "demo", description: "A question" }] } : { guide: "Sample" };
+        const payload = { ok: true, data };
+        return { jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify(payload) }], structuredContent: payload } };
+      }
       if (!req.headers.authorization) return { jsonrpc: "2.0", id: m.id, error: { code: -32001, message: "Unauthorized. Connect your MindThread account with OAuth…", data: { error: "unauthorized" } } };
       return { jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: "{\"ok\":true}" }] } };
     }
@@ -49,7 +53,7 @@ function defaultAnswer(msg, req) {
 /** Start the bridge, send lines, collect stdout lines until `expect` responses arrived and stdin is closed */
 function runBridge(env, lines, { closeStdin = true } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [BIN], { env: { ...process.env, MINDTHREAD_API_KEY: "", ...env }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = startCli([], env);
     let out = "", err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
@@ -94,6 +98,52 @@ test("forwards initialize, tools/list and tools/call with the key; notifications
   } finally { await m.close(); }
 });
 
+test("keyless startup names both demo tools on stderr and initializes over stdio", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [INIT, { jsonrpc: "2.0", method: "notifications/initialized" }]);
+    assert.equal(r.code, 0);
+    assert.match(r.stderr, /list_formulas.*get_playbook.*https:\/\/mindthread\.tw/);
+    assert.equal(r.messages.length, 1);
+    assert.equal(r.messages[0].result.serverInfo.name, "mindthread");
+    assert.equal(m.calls[1].headers["mcp-protocol-version"], "2025-06-18");
+    assert.ok(m.calls.every(c => !c.headers.authorization));
+  } finally { await m.close(); }
+});
+
+test("keyless tools/list follows the server, including unfamiliar tools", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const r = await stepBridge({ MINDTHREAD_MCP_URL: m.url }, [INIT, { jsonrpc: "2.0", id: 2, method: "tools/list" }]);
+    assert.deepEqual(r.messages[1].result.tools.map(t => t.name), ["get_me", "list_formulas", "get_playbook", "new_remote_tool"]);
+    assert.ok(m.calls.every(c => !c.headers.authorization));
+  } finally { await m.close(); }
+});
+
+test("keyless calls preserve the hosted formula and playbook payloads", async () => {
+  const m = await mockServer(() => null);
+  try {
+    const r = await stepBridge({ MINDTHREAD_MCP_URL: m.url }, [INIT, tcall(2, "list_formulas"), tcall(3, "get_playbook")]);
+    assert.deepEqual(r.messages[1].result.structuredContent.data.formulas, [{ id: "demo", description: "A question" }]);
+    assert.equal(r.messages[2].result.structuredContent.data.guide, "Sample");
+    for (const { result } of r.messages.slice(1)) {
+      assert.ok(!result.isError);
+      assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+    }
+    assert.ok(m.calls.every(c => !c.headers.authorization));
+  } finally { await m.close(); }
+});
+
+test("a gateway 401 with no RPC body still explains key setup", async () => {
+  const m = await mockServer(() => ({ status: 401, type: "text/html", body: "private gateway error" }));
+  try {
+    const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [tcall(1, "get_me")]);
+    assert.equal(r.messages[0].error.code, -32001);
+    assert.match(r.messages[0].error.message, /MINDTHREAD_API_KEY.*restart.*get_me.*https:\/\/mindthread\.tw/);
+    assert.doesNotMatch(r.stdout, /private gateway error/);
+  } finally { await m.close(); }
+});
+
 test("without a key: tools/list works, tools/call gets an actionable 401 message", async () => {
   const m = await mockServer(() => null);
   try {
@@ -101,7 +151,9 @@ test("without a key: tools/list works, tools/call gets an actionable 401 message
     const byId = Object.fromEntries(r.messages.map((x) => [x.id, x]));
     assert.ok(byId[2].result.tools.length >= 1);
     assert.equal(byId[3].error.code, -32001);
-    assert.match(byId[3].error.message, /MINDTHREAD_API_KEY is not set/);
+    assert.match(byId[3].error.message, /MINDTHREAD_API_KEY is not set.*list_formulas.*env.*restart.*get_me/);
+    assert.ok(byId[3].error.message.endsWith("https://mindthread.tw/login?next=/settings/developers"), "links straight to the key page");
+    assert.match(byId[3].error.message, /Claude, ChatGPT and Codex can sign in instead, without a key/);
     assert.equal(byId[3].error.data.error, "unauthorized", "server data is kept");
     assert.equal(m.calls[0].headers.authorization, undefined);
   } finally { await m.close(); }
@@ -113,6 +165,7 @@ test("a rejected key says so instead of asking for OAuth", async () => {
     const r = await runBridge({ MINDTHREAD_MCP_URL: m.url, MINDTHREAD_API_KEY: FAKE_KEY }, [INIT, { jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "get_me", arguments: {} } }]);
     const e = r.messages.find((x) => x.id === 9).error;
     assert.match(e.message, /rejected the key/);
+    assert.ok(e.message.endsWith("https://mindthread.tw/login?next=/settings/developers"), "links straight to the key page");
     assert.equal(e.data.error, "key_disabled");
   } finally { await m.close(); }
 });
@@ -232,7 +285,7 @@ test("refuses a non-https endpoint and prints help/version", async () => {
   const bad = await runBridge({ MINDTHREAD_MCP_URL: "http://example.com/api/mcp" }, []);
   assert.equal(bad.code, 2);
   assert.match(bad.stderr, /not a valid https URL/);
-  const v = spawn(process.execPath, [BIN, "--version"]);
+  const v = startCli(["--version"]);
   let out = "";
   v.stdout.on("data", (d) => (out += d));
   await new Promise((r) => v.on("close", r));
@@ -244,7 +297,7 @@ import { dailyLimitHold, taipeiTime } from "../dist/bridge.js";
 
 /** Start the bridge and send lines one at a time, each after the previous answer arrived */
 async function stepBridge(env, lines) {
-  const child = spawn(process.execPath, [BIN], { env: { ...process.env, MINDTHREAD_API_KEY: "", ...env }, stdio: ["pipe", "pipe", "pipe"] });
+  const child = startCli([], env);
   let buf = "", err = "";
   const got = [];
   const waiters = [];
@@ -394,7 +447,7 @@ test("an answer without \"jsonrpc\" is still the answer to its id; another jsonr
     const r = await runBridge({ MINDTHREAD_MCP_URL: m.url }, [41, 42, 43].map((id) => ({ jsonrpc: "2.0", id, method: "tools/list" })));
     const byId = Object.fromEntries(r.messages.map((x) => [x.id, x]));
     assert.deepEqual(byId[41], { jsonrpc: "2.0", id: 41, result: { tools: [] } });
-    assert.deepEqual(byId[42], { jsonrpc: "2.0", id: 42, error: { code: -32602, message: "bad params" } });
+    assert.deepEqual(byId[42], { jsonrpc: "2.0", id: 42, error: { code: -32602, message: "bad params\nCheck tools/list for available names and input schemas. See https://mindthread.tw/developers" } });
     assert.equal(byId[43].error.code, -32603);
     assert.match(r.stderr, /without "jsonrpc": "2.0"/);
   } finally { await m.close(); }
@@ -601,6 +654,6 @@ test("a server answer is accepted only with a numeric error code and a string or
       assert.match(by[id].error.message, /without a JSON-RPC answer/);
     }
     assert.equal(by[95].error.code, -32602);
-    assert.equal(by[95].error.message, "fine");
+    assert.match(by[95].error.message, /^fine\n.*tools\/list.*https:\/\/mindthread\.tw/);
   } finally { await m.close(); }
 });

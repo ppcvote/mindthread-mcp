@@ -1,8 +1,8 @@
 {
   "name": "mindthread-mcp",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Threads scheduler for AI agents: MindThread's MCP server over stdio (write, schedule and publish Threads posts, review replies, read insights).",
-  "mcpName": "io.github.ppcvote/mindthread",
+  "mcpName": "io.github.ppcvote/mindthread-threads-scheduler",
   "type": "module",
   "bin": {
     "mindthread-mcp": "dist/index.js"
@@ -18,9 +18,9 @@
   },
   "scripts": {
     "build": "tsc",
-    "test": "npm run build && node --test test/bridge.test.mjs test/server-json.test.mjs test/readme.test.mjs",
+    "test": "npm run build && node --test test/bridge.test.mjs test/setup.test.mjs test/server-json.test.mjs test/readme.test.mjs test/gemini-extension.test.mjs test/guidance.test.mjs",
     "test:live": "npm run build && node --test test/live.test.mjs",
-    "tools-table": "node scripts/tools-table.mjs",
+    "tools-table": "npm run build --silent && node scripts/tools-table.mjs",
     "prepublishOnly": "npm test && npm run test:live"
   },
   "keywords": [

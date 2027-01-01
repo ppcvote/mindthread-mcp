@@ -3,6 +3,8 @@
 //        npm run tools-table -- --write replace the block between the TOOLS markers in README.md
 import { readFileSync, writeFileSync } from "node:fs";
 
+import { guidance } from "../dist/guidance.js";
+
 const res = await fetch("https://mindthread.tw/api/mcp", {
   method: "POST",
   headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
@@ -14,7 +16,7 @@ const firstSentence = (s) => {
   const f = esc(s).split(/(?<=\.)\s/)[0];
   return f.length <= 140 ? f : f.slice(0, f.lastIndexOf(" ", 140)) + " …";
 };
-const rows = result.tools.map((t) => `| \`${t.name}\` | ${esc(t.title)} | ${t.annotations?.readOnlyHint ? "read" : "write"} | ${firstSentence(t.description)} |`);
+const rows = result.tools.map((t) => `| \`${t.name}\` | ${esc(t.title)} | ${t.annotations?.readOnlyHint ? "read" : "write"} | ${Object.hasOwn(guidance, t.name) ? esc(guidance[t.name]) : firstSentence(t.description)} |`);
 const table = ["| Tool | Title | Kind | What it does |", "|------|-------|------|--------------|", ...rows].join("\n");
 
 if (process.argv.includes("--write")) {
