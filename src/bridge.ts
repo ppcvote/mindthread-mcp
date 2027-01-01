@@ -26,15 +26,19 @@ export interface BridgeOptions {
 type Id = string | number | null;
 type Message = { jsonrpc?: string; id?: Id; method?: string; result?: unknown; error?: unknown; [k: string]: unknown };
 
-const KEY_PAGE = "https://mindthread.tw/settings (Settings → API keys)";
+/** Opens the API key page; signs the user in first when needed */
+export const KEY_PAGE = "https://mindthread.tw/login?next=/settings/developers";
 export const NO_KEY_HINT =
-  "MINDTHREAD_API_KEY is not set. Create a key at " + KEY_PAGE +
-  " and add it to the env of this MCP server in your client config. mt_test_ keys are a free sandbox that never changes live data.";
+  "MINDTHREAD_API_KEY is not set. Claude, ChatGPT and Codex can sign in instead, without a key: add https://mindthread.tw/api/mcp as a remote server." +
+  " For any other client, add a key to the env of this MCP server in your client config; npx -y mindthread-mcp setup prints that config." +
+  " mt_test_ keys are a free sandbox that never changes live data. Create a key: " + KEY_PAGE;
 export const BAD_KEY_HINT =
-  "MindThread rejected the key in MINDTHREAD_API_KEY (wrong, revoked or disabled). Create a new key at " + KEY_PAGE + ".";
+  "MindThread rejected the key in MINDTHREAD_API_KEY (wrong, revoked or disabled)." +
+  " Put a new key in the env of this MCP server in your client config, then restart the client. Create a key: " + KEY_PAGE;
 
 export const KEY_FORMAT_HINT =
-  "MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII, so it cannot be sent. Copy the key again from " + KEY_PAGE + " and paste it as is.";
+  "MINDTHREAD_API_KEY contains spaces or characters that are not plain ASCII, so it cannot be sent." +
+  " Copy the whole key again and paste it as is, or create a new one: " + KEY_PAGE;
 
 const isRequest = (m: unknown): m is Message =>
   !!m && typeof m === "object" && typeof (m as Message).method === "string" && (m as Message).id !== undefined && (m as Message).id !== null;
@@ -190,9 +194,10 @@ export function createBridge(o: BridgeOptions) {
     if (o.apiKey && !isPrintableKey(o.apiKey)) { failAll(-32603, KEY_FORMAT_HINT); return; }
     const host = endpointHost(o.url);
     let res: Response;
+    const signal = AbortSignal.timeout(timeoutMs);
     try {
       // redirect "manual": a followed 307 or 308 would resend the request body (the tool arguments) to another host
-      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal: AbortSignal.timeout(timeoutMs), redirect: "manual" });
+      res = await doFetch(o.url, { method: "POST", headers: headers(), body: JSON.stringify(raw), signal, redirect: "manual" });
     } catch (e) {
       const reason = e instanceof Error ? (e.name === "TimeoutError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : e.message) : String(e);
       // The client sees the host name only; the full endpoint stays in the local stderr log
@@ -213,8 +218,8 @@ export function createBridge(o: BridgeOptions) {
     if (sid) sessionId = sid;
     let text: string;
     try { text = await res.text(); } catch (e) {
-      const timedOut = e instanceof Error && e.name === "TimeoutError";
-      log(`reading the answer failed (HTTP ${res.status}): ${e instanceof Error ? e.name : String(e)}`);
+      const timedOut = signal.aborted; // older Node 18 reports a timeout while reading the body under another name
+      log(`reading the answer failed (HTTP ${res.status}): ${timedOut ? "TimeoutError" : e instanceof Error ? e.name : String(e)}`);
       failAll(-32603, `MindThread answered HTTP ${res.status} but the answer was cut off: ${timedOut ? `not complete within ${Math.round(timeoutMs / 1000)} s` : "the connection closed before the end"}`, { status: res.status });
       return;
     }
